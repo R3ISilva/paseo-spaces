@@ -11,6 +11,12 @@ const saved = {
   assignments: {},
 };
 
+/** Waits for `done`, however busy the machine; fails if it never comes. */
+async function until(done: () => boolean) {
+  for (const end = Date.now() + 5_000; !done(); await sleep(1))
+    assert.ok(Date.now() < end, "timed out waiting");
+}
+
 test("Data: a first load that fails is tried again quickly, with no error meanwhile", async () => {
   const settings = fakeSettings(saved);
   settings.host.offline = true;
@@ -37,16 +43,14 @@ test("Data: a first load that keeps failing says why, and Try again starts over"
   const store = createStore({ rpc: settings.rpc, retryDelays: [1, 1] });
   const stop = store.start(60_000);
   try {
-    await sleep(20);
+    await until(() => store.getSnapshot().status === "error");
     assert.equal(settings.host.reads, 3, "the first attempt and one per delay");
-    assert.equal(store.getSnapshot().status, "error");
     assert.match(store.getSnapshot().error ?? "", /Transport not connected/);
     settings.host.offline = false;
     store.retry();
     assert.equal(store.getSnapshot().status, "loading");
     assert.equal(store.getSnapshot().error, null);
-    await sleep(5);
-    assert.equal(store.getSnapshot().status, "ready");
+    await until(() => store.getSnapshot().status === "ready");
   } finally {
     stop();
   }
