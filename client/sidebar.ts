@@ -81,11 +81,11 @@ const CSS = `
 [${TITLED}] [${ORDER}] [data-testid^="${PROJECT_ROW}"] [data-testid]:is(${PROJECT_ICON})+* [dir="auto"],[${TITLED}] [${ORDER}] ${NO_PROJECT_HEADER} [dir="auto"]{color:var(${TITLE_COLOR})!important;font-weight:400!important;font-size:14.5px!important}
 [${ORDER}] [data-testid^="sidebar-workspace-title-"]{opacity:.65}
 [${ORDER}] [data-testid^="sidebar-workspace-list-"]{padding-left:12px}
-[${ORDER}] [aria-selected="true"] [data-testid^="sidebar-workspace-title-"]{opacity:1;font-weight:500!important}
+[${ORDER}] [aria-selected="true"] [data-testid^="sidebar-workspace-title-"]{opacity:1;font-weight:600!important}
 [${TINT}]{--spaces-shade:color-mix(in srgb,var(${TINT_COLOR}) 80%,black);border-radius:8px;margin:2px 0 4px;background:color-mix(in srgb,var(--spaces-shade) 8%,transparent)}
 [${TINT}] [data-testid^="${PROJECT_ROW}"]{border-radius:8px;background:transparent!important}
 [${TINT}] [data-testid^="${PROJECT_ROW}"]:hover{background:color-mix(in srgb,var(--spaces-shade) 20%,transparent)!important}
-[${ORDER}] [data-testid^="${WORKSPACE_ROW}"][aria-selected="true"]{border-radius:6px;background:color-mix(in srgb,var(${TITLE_COLOR},currentColor) 7%,transparent)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(${TITLE_COLOR},currentColor) 12%,transparent),0 1px 4px rgba(0,0,0,.22)}
+[${ORDER}] [data-testid^="${WORKSPACE_ROW}"][aria-selected="true"]{background:transparent!important}
 `;
 
 // The address Paseo gives an open workspace.
