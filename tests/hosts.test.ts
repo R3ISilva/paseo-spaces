@@ -53,7 +53,7 @@ test("Sidebar: placements map every workspace, across pages, to its project's vi
     ],
     2,
   );
-  const placements = await listHostPlacements(host, "srv_a");
+  const { placements } = await listHostPlacements(host, "srv_a");
   assert.deepEqual(Object.fromEntries(placements), {
     w1: "remote:github.com/acme/web",
     w2: '["srv_a","p2"]',
@@ -67,5 +67,5 @@ test("Sidebar: a host that repeats a page cursor does not loop forever", async (
     entries: [{ id: "w1", projectId: "p1" }],
     pageInfo: { hasMore: true, nextCursor: "same" },
   });
-  assert.equal((await listHostPlacements(host, "srv_a")).size, 1);
+  assert.equal((await listHostPlacements(host, "srv_a")).placements.size, 1);
 });

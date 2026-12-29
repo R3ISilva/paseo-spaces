@@ -3,7 +3,7 @@ import test from "node:test";
 import { parseHTML } from "linkedom";
 import { mountSidebar } from "../client/sidebar";
 import { createStore } from "../client/store";
-import { fakeHost, fakeSettings, memoryOf, project, readyStore, settle } from "./helpers";
+import { fakeHost, fakeSettings, memoryOf, project, readyStore, settle, sleep } from "./helpers";
 
 // Shaped like Paseo's sidebar: the same test IDs, project blocks as role="group".
 const page = ({ pinned = "", more = "" } = {}) => `<html><head></head><body><aside>
@@ -530,4 +530,69 @@ test("Sidebar: a button beside the sidebar settings opens the Spaces menu", asyn
   unmount();
   assert.equal(document.querySelector('[data-spaces-owned="menu"]'), null);
   assert.equal(shown.at(-1), false, "the row comes back");
+});
+
+test("Sidebar: a project with no workspaces is marked as having nothing to fold", async () => {
+  const { document } = parseHTML(`<html><head></head><body>
+<div data-testid="sidebar-project-workspace-list-scroll">
+<div role="group" id="folded"><div data-testid="sidebar-project-row-empty">Empty</div></div>
+<div role="group" id="busy"><div data-testid="sidebar-project-row-busy">Busy</div></div>
+<div role="group" id="open"><div data-testid="sidebar-project-row-new">New</div>
+<div data-testid="sidebar-project-new-workspace-row-new">New workspace</div></div>
+</div></body></html>`);
+  const host = fakeHost(
+    [project("p1", "empty"), project("p2", "busy")],
+    [{ id: "w1", projectId: "p2" }],
+  );
+  const store = createStore({ rpc: fakeSettings({}).rpc, lookup: () => host });
+  await store.reload();
+  await store.setHosts(["srv"]);
+  const unmount = mountSidebar(document as unknown as Document, store, {
+    observe: () => ({ disconnect() {} }),
+  });
+  await settle();
+  const marked = () =>
+    ["#folded", "#busy", "#open"].map((id) =>
+      document.querySelector(id)!.hasAttribute("data-spaces-empty"),
+    );
+  assert.deepEqual(marked(), [true, false, true]);
+  unmount();
+  assert.deepEqual(marked(), [false, false, false]);
+});
+
+test("Sidebar: an empty project's row is pointed at until Paseo creates its + button", async () => {
+  const { document } = parseHTML(`<html><head></head><body>
+<div data-testid="sidebar-project-workspace-list-scroll">
+<div role="group"><div data-testid="sidebar-project-row-empty">Empty</div></div>
+</div></body></html>`);
+  const row = document.querySelector('[data-testid="sidebar-project-row-empty"]')!;
+  const seen: string[] = [];
+  for (const type of ["pointerover", "pointerout"])
+    row.addEventListener(type, () => seen.push(type));
+  const host = fakeHost([project("p1", "empty")], []);
+  const store = createStore({ rpc: fakeSettings({}).rpc, lookup: () => host });
+  await store.reload();
+  await store.setHosts(["srv"]);
+  let changed = () => {};
+  const unmount = mountSidebar(document as unknown as Document, store, {
+    observe: (onChange) => {
+      changed = onChange;
+      return { disconnect() {} };
+    },
+  });
+  await settle();
+  assert.equal(seen.at(-1), "pointerover");
+
+  // Paseo creates the button: the pointer leaves again, and that is the end of it.
+  const button = document.createElement("div");
+  button.setAttribute("data-testid", "sidebar-project-new-worktree-empty");
+  row.appendChild(button);
+  changed();
+  await sleep(200);
+  assert.equal(seen.at(-1), "pointerout");
+  const count = seen.length;
+  changed();
+  await sleep(200);
+  assert.equal(seen.length, count);
+  unmount();
 });

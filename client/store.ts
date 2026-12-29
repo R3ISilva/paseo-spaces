@@ -42,6 +42,8 @@ export interface Snapshot {
   collapsed: readonly string[];
   /** `serverId:workspaceId` → project view key, for workspaces on tracked hosts. */
   placements: Readonly<Record<string, string>>;
+  /** View keys of the projects with no workspace on any tracked host. */
+  empty: readonly string[];
   /** This client shows Recent and Others in place of the Spaces. */
   recentView: boolean;
   /** What had an agent lately; null until the Recent view has been loaded. */
@@ -139,6 +141,7 @@ export function createStore({
     layout: defaultLayout(),
     current: memory?.read() ?? "s1",
     placements: {},
+    empty: [],
     collapsed: readFolds(folds),
     // On until switched off, where the choice can be remembered.
     recentView: view !== undefined && view.read() !== "off",
@@ -274,11 +277,12 @@ export function createStore({
 
   // Each tracked host's placements load on their own. A host that cannot be reached keeps
   // what it had and reports nothing: its pinned rows simply stay visible.
+  const projectsOn = new Map<string, readonly string[]>();
   async function loadPlacements(serverIds: Iterable<string>) {
     if (!lookup) return;
     await Promise.all(
       [...serverIds].map(async (serverId) => {
-        let found: Map<string, string>;
+        let found: Awaited<ReturnType<typeof listHostPlacements>>;
         try {
           found = await listHostPlacements(lookup(serverId), serverId);
         } catch {
@@ -287,8 +291,12 @@ export function createStore({
         const next: Record<string, string> = {};
         for (const [key, view] of Object.entries(snapshot.placements))
           if (!key.startsWith(`${serverId}:`)) next[key] = view;
-        for (const [workspaceId, view] of found) next[`${serverId}:${workspaceId}`] = view;
-        set({ placements: next });
+        for (const [workspaceId, view] of found.placements)
+          next[`${serverId}:${workspaceId}`] = view;
+        projectsOn.set(serverId, found.projects);
+        const used = new Set(Object.values(next));
+        const all = new Set([...projectsOn.values()].flat());
+        set({ placements: next, empty: [...all].filter((key) => !used.has(key)) });
       }),
     );
   }
@@ -401,6 +409,13 @@ export function createStore({
     set({ current: id });
   }
 
+  /** Look these hosts' workspaces up from now on; new hosts load straight away. */
+  function track(serverIds: Iterable<string>) {
+    const added = [...serverIds].filter((id) => !hosts.has(id));
+    for (const id of added) hosts.add(id);
+    return added.length ? loadPlacements(added) : Promise.resolve();
+  }
+
   return {
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) {
@@ -474,12 +489,7 @@ export function createStore({
     move: (id: string, delta: number) => save((layout) => moveSpace(layout, id, delta)),
     assign: (viewKey: string, spaceId: string) =>
       save((layout) => assign(layout, viewKey, spaceId)),
-    /** Look pinned rows up on these hosts too; new hosts load straight away. */
-    track(serverIds: Iterable<string>) {
-      const added = [...serverIds].filter((id) => !hosts.has(id));
-      for (const id of added) hosts.add(id);
-      if (added.length) void loadPlacements(added);
-    },
+    track,
     /**
      * Show the Space this workspace's project is in, and say which project that is. An unknown
      * workspace changes nothing. A project no listing has seen was only just created, so it is
@@ -510,7 +520,7 @@ export function createStore({
       online = next;
       const recent = added ? loadRecent() : Promise.resolve();
       const placed = online.some((id) => !known.has(id)) ? place() : Promise.resolve();
-      return Promise.all([recent, placed]).then(() => {});
+      return Promise.all([recent, placed, track(next)]).then(() => {});
     },
     /** List the hosts for new projects now, say when this window gets focus back. */
     placeNow: place,

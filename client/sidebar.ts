@@ -18,6 +18,8 @@ const DROP = "data-spaces-drop";
 const FLAT = "data-spaces-flat";
 /** On a closed project's block, drawn as a plain compact row. */
 const CLOSED = "data-spaces-closed";
+/** On a project block with no workspace, which has nothing to fold. */
+const EMPTY = "data-spaces-empty";
 /** On a project block, tinted with its icon's colour. */
 const TINT = "data-spaces-tint";
 const TINT_COLOR = "--spaces-tint";
@@ -34,6 +36,13 @@ const PROJECT_ICON = ICON_IDS.map((id) => `[data-testid^="${id}"]`).join(",");
 const DRAG_PX = 8;
 const PROJECT_ROW = "sidebar-project-row-";
 const WORKSPACE_ROW = "sidebar-workspace-row-";
+/** Paseo's "New workspace" row, under an open project that has no workspaces. */
+const GHOST_ROW = '[data-testid^="sidebar-project-new-workspace-row-"]';
+/** Paseo's fold arrow on a project row: at its end, or after the name for touch. */
+const CHEVRONS = [
+  '[data-testid="sidebar-group-chevron"]',
+  '[data-testid^="sidebar-project-chevron-"]',
+];
 /** Paseo's "new workspace" button on a project row. */
 const NEW_WORKSPACE = "sidebar-project-new-worktree-";
 const SUSPEND_LABEL = "Suspend until there is new activity";
@@ -65,6 +74,10 @@ const CSS = `
 [${OWNED}="space"]{font-size:11.5px!important;font-weight:400!important}
 [${OWNED}="space"]::after{content:"";flex:1;height:1px;margin-left:4px;background:rgba(128,128,128,.3)}
 [${TITLED}] [${OWNED}="space"]{color:color-mix(in srgb,var(${TITLE_COLOR}) 85%,transparent)!important}
+${CHEVRONS.map((chevron) => `[${EMPTY}] [data-testid^="${PROJECT_ROW}"] ${chevron}`).join(",")}{display:none!important}
+[${EMPTY}] [data-testid^="${NEW_WORKSPACE}"]{opacity:1!important}
+[${EMPTY}] :has(>[data-testid^="${NEW_WORKSPACE}"]),[${EMPTY}] [data-testid^="${NEW_WORKSPACE}"]{pointer-events:auto!important}
+[${EMPTY}] :has(>[data-testid^="${NEW_WORKSPACE}"]):has(+${CHEVRONS[0]}){margin-right:-10px!important}
 [${CLOSED}][role="group"],[${CLOSED}] [role="group"]{padding-bottom:0!important}
 [${TINT}][role="group"],[${TINT}] [role="group"]{padding-bottom:6px!important}
 [${FLAT}]{display:contents!important}
@@ -260,6 +273,22 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     if (element.style.order !== String(value)) element.style.order = String(value);
     ordered.add(element);
   }
+  // Paseo creates a row's "new workspace" button when the pointer first enters the row, and keeps
+  // it from then on. For one that is to stay on show, the row is told the pointer came by.
+  const woken = new WeakSet<Element>();
+  function point(row: Element, type: "pointerover" | "pointerout") {
+    const view = doc.defaultView;
+    const Event = view?.PointerEvent ?? view?.Event;
+    if (Event) row.dispatchEvent(new Event(type, { bubbles: true, pointerType: "mouse" }));
+  }
+  function showCreate(row: Element, wanted: boolean) {
+    const created = row.querySelector(`[data-testid^="${NEW_WORKSPACE}"]`) !== null;
+    if (wanted && !created) {
+      woken.add(row);
+      point(row, "pointerover");
+    } else if (created && woken.delete(row)) point(row, "pointerout");
+  }
+
   // A button before Paseo's "new workspace" one, on each project in Recent. Paseo only draws
   // that one once the row has been hovered, which is also when ours is wanted.
   const suspendButtons = new Map<Element, { button: HTMLElement; used: () => number }>();
@@ -312,6 +341,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
       element.removeAttribute(ORDER);
       tint(element, null);
       element.removeAttribute(CLOSED);
+      element.removeAttribute(EMPTY);
       hide(element, false);
     }
     ordered.clear();
@@ -403,6 +433,11 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
       const open = block.querySelector(`[data-testid^="${WORKSPACE_ROW}"]`) !== null;
       if (block.hasAttribute(CLOSED) === open) block.toggleAttribute(CLOSED, !open);
       tint(block, open && icon ? colorOf(icon) : null);
+      // Folded, a project has no rows to tell by: that takes what its hosts listed.
+      const empty =
+        !open && (block.querySelector(GHOST_ROW) !== null || snapshot.empty.includes(key));
+      if (block.hasAttribute(EMPTY) !== empty) block.toggleAttribute(EMPTY, empty);
+      showCreate(row, empty);
       placeSuspend(row, key, own === RECENT ? () => usedAt(key, block) : null);
     }
     if (column) groupLoose(snapshot, grouped, column);

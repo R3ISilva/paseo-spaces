@@ -92,6 +92,7 @@ sections.
 - An open project's block is tinted with the most common colour of its icon: the square behind its
   letter, or the pixels of its image, where a real colour counts over black, white and grey. A
   closed project is a plain compact row.
+- A project with no workspaces has no fold arrow: the + takes its place and is always shown.
 - Headings are small capitals with a line beside them. Project names are slightly larger and
   brighter than workspace names, which are indented and dimmed until selected. The bright colour
   is taken from a workspace's name and remembered for a start with every project closed.
