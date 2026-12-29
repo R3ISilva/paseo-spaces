@@ -18,15 +18,25 @@ export interface HostAgentEntry {
   };
   project?: { projectKey: string };
 }
+/** A live listing: what the host sends after it, until released. */
+export interface HostAgentUpdates {
+  subscribe(observer: {
+    snapshot(): void;
+    update(message: { type: string; payload?: unknown }): void;
+  }): () => void;
+  release(): Promise<void>;
+}
 export interface HostApi {
   agents: {
     list(options: {
       filter: { includeArchived: boolean };
       sort: { key: "updated_at"; direction: "desc" }[];
       page: { limit: number; cursor?: string };
+      subscribe?: {};
     }): Promise<{
       entries: readonly HostAgentEntry[];
       pageInfo: { hasMore: boolean; nextCursor?: string | null };
+      subscription?: HostAgentUpdates;
     }>;
   };
   projects: { list(): Promise<{ projects: readonly HostProjectEntry[] }> };
@@ -109,6 +119,35 @@ function usedAt({
   lastUserMessageAt,
 }: Pick<HostAgentEntry["agent"], "createdAt" | "lastUserMessageAt">) {
   return Math.max(Date.parse(createdAt), Date.parse(lastUserMessageAt ?? createdAt));
+}
+
+/**
+ * Calls `onUse` with a workspace's sidebar row key and when its agent was last started or written
+ * to, each time the host says one of its agents changed. Resolves to what ends it.
+ */
+export async function watchHostAgents(
+  api: HostApi,
+  serverId: string,
+  onUse: (workspace: string, used: number) => void,
+) {
+  const { subscription } = await api.agents.list({
+    filter: { includeArchived: true },
+    sort: [{ key: "updated_at", direction: "desc" }],
+    page: { limit: 1 },
+    subscribe: {},
+  });
+  const unsubscribe = subscription?.subscribe({
+    snapshot() {},
+    update({ type, payload }) {
+      if (type !== "agent_update") return;
+      const { agent } = payload as Partial<HostAgentEntry>;
+      if (agent?.workspaceId) onUse(`${serverId}:${agent.workspaceId}`, usedAt(agent));
+    },
+  });
+  return () => {
+    unsubscribe?.();
+    void subscription?.release().catch(() => {});
+  };
 }
 
 /** The agents running now, or started or written to since `since`, archived ones included. */

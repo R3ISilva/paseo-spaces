@@ -15,7 +15,13 @@ import {
   spaceFor,
   stepFrom,
 } from "../shared/layout";
-import { type HostLookup, listHostPlacements, listHostRecent, viewKeys } from "./hosts";
+import {
+  type HostLookup,
+  listHostPlacements,
+  listHostRecent,
+  viewKeys,
+  watchHostAgents,
+} from "./hosts";
 
 /** The ungrouped top (recent) and collapsible Others section of the Recent view. Space ids are `s1`, `s2`…, so these never clash. */
 export const RECENT = "recent";
@@ -310,18 +316,34 @@ export function createStore({
       for (const [key, used] of map) all.set(key, Math.max(used, all.get(key) ?? 0));
     return Object.fromEntries([...all].sort(([a], [b]) => a.localeCompare(b)));
   }
+  // Listings of one host can overlap: an older one that ends last must not undo a newer one.
+  let listings = 0;
+  const listedAt = new Map<string, number>();
+  async function loadHostRecent(serverId: string) {
+    if (!lookup) return;
+    const listing = ++listings;
+    try {
+      const found = await listHostRecent(lookup(serverId), serverId, now() - RECENT_MS);
+      if (!online.includes(serverId) || listing < (listedAt.get(serverId) ?? 0)) return;
+      listedAt.set(serverId, listing);
+      lately.set(serverId, found);
+    } catch {
+      /* Tried again at the next refresh. */
+    }
+  }
   async function loadRecent() {
     if (!lookup || !snapshot.recentView || online.length === 0) return;
+    watchAgents();
     await Promise.all(
       online.map(async (serverId) => {
-        try {
-          const since = now() - RECENT_MS;
-          lately.set(serverId, await listHostRecent(lookup(serverId), serverId, since));
-        } catch {
-          /* Tried again at the next refresh. */
-        }
+        await loadHostRecent(serverId);
+        // The first time, wait for every host, so projects do not jump about as they answer.
+        if (snapshot.recent) showRecent();
       }),
     );
+    showRecent();
+  }
+  function showRecent() {
     if (lately.size === 0) return;
     const all = [...lately.values()];
     const recent: Recent = {
@@ -329,6 +351,58 @@ export function createStore({
       workspaces: newest(all.map((host) => host.workspaces)),
     };
     if (JSON.stringify(recent) !== JSON.stringify(snapshot.recent)) set({ recent });
+  }
+
+  // Hosts say when an agent changes, so a project moves to Recent as soon as it is used. The
+  // regular refresh covers a host that cannot be watched, and is when watching is tried again.
+  const watches = new Map<string, { end(): void }>();
+  function watchAgents() {
+    if (!lookup || stopped) return;
+    for (const serverId of online) {
+      if (watches.has(serverId)) continue;
+      let ended = false;
+      let busy = false;
+      let missed: (() => Promise<void>) | null = null;
+      let release = () => {};
+      const watch = {
+        end() {
+          ended = true;
+          if (watches.get(serverId) === watch) watches.delete(serverId);
+          release();
+        },
+      };
+      watches.set(serverId, watch);
+      const onUse = async (workspace: string, used: number): Promise<void> => {
+        // A working agent changes all the time: only a use not known yet is worth a listing.
+        const isNew = () => used > (lately.get(serverId)?.workspaces.get(workspace) ?? 0);
+        if (ended || used < now() - RECENT_MS || !isNew()) return;
+        if (busy) {
+          missed = () => onUse(workspace, used);
+          return;
+        }
+        busy = true;
+        await loadHostRecent(serverId);
+        busy = false;
+        if (!ended && snapshot.recent) showRecent();
+        // One reported during that listing may have come too late for it.
+        const again = missed;
+        missed = null;
+        void again?.();
+      };
+      void (async () => {
+        try {
+          release = await watchHostAgents(lookup(serverId), serverId, (workspace, used) => {
+            void onUse(workspace, used);
+          });
+          if (ended) release();
+        } catch {
+          watch.end();
+        }
+      })();
+    }
+  }
+  function endWatches(keep: readonly string[] = []) {
+    for (const [serverId, watch] of [...watches]) if (!keep.includes(serverId)) watch.end();
   }
 
   // The first time a host is listed, its projects are taken as they are. A project that turns
@@ -459,6 +533,7 @@ export function createStore({
     setRecentView(on: boolean) {
       view?.write(on ? "on" : "off");
       set({ recentView: on });
+      if (!on) endWatches();
       return loadRecent();
     },
     step(delta: number) {
@@ -518,6 +593,7 @@ export function createStore({
       const added = next.some((id) => !online.includes(id));
       for (const id of lately.keys()) if (!next.includes(id)) lately.delete(id);
       online = next;
+      endWatches(next);
       const recent = added ? loadRecent() : Promise.resolve();
       const placed = online.some((id) => !known.has(id)) ? place() : Promise.resolve();
       return Promise.all([recent, placed, track(next)]).then(() => {});
@@ -553,6 +629,7 @@ export function createStore({
         clearInterval(timer);
         if (retryTimer) clearTimeout(retryTimer);
         stopped = true;
+        endWatches();
         listeners.clear();
       };
     },

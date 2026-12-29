@@ -139,7 +139,8 @@ sections.
   It moves the project to Others, as if its two days had passed. It comes back once one of its
   agents is created or sent a message after that; an agent that only goes on running does not bring
   it back. Remembered per client.
-- Refreshed every 15 seconds. Projects keep Paseo's order within a group.
+- A project moves as soon as its host reports the new chat or message. Everything is also
+  refreshed every 15 seconds. Projects keep Paseo's order within a group.
 
 ## Manage screen (all clients)
 

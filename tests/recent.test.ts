@@ -145,3 +145,61 @@ test("Recent: a suspended project stays in Others until it is used again", async
   unmount();
   assert.equal(button(), null);
 });
+
+test("Recent: a project moves up as soon as its host reports a message", async () => {
+  const agents = [agent("w2", "p2", 1)];
+  let listings = 0;
+  let released = 0;
+  let report = (_: HostAgentEntry) => {};
+  const host = fakeHost(projects, [], 200, agents);
+  const list = host.agents.list;
+  host.agents.list = async (options) => {
+    if (!options.subscribe) listings++;
+    const page = await list(options);
+    if (!options.subscribe) return page;
+    return {
+      ...page,
+      subscription: {
+        subscribe({ update }) {
+          report = (entry) =>
+            update({ type: "agent_update", payload: { kind: "upsert", ...entry } });
+          return () => {};
+        },
+        release: async () => void released++,
+      },
+    };
+  };
+  // Another host that never answers once the sidebar is showing.
+  const slow = fakeHost([], []);
+  const store = createStore({
+    rpc: fakeSettings({}).rpc,
+    lookup: (id) => (id === "srv" ? host : slow),
+    view: memoryOf(),
+    now: () => NOW,
+  });
+  await store.reload();
+  await store.setHosts(["srv", "slow"]);
+  await settle();
+  const recent = () => Object.keys(store.getSnapshot().recent!.projects);
+  assert.deepEqual(recent(), ["api"]);
+  slow.agents.list = () => new Promise(() => {});
+
+  const before = listings;
+  report(agent("w2", "p2", 1, 0, "running"));
+  await settle();
+  assert.equal(listings, before, "an agent going on with its work is not listed again");
+
+  agents.unshift(agent("w1", "p1", 0, 0, "running"));
+  report(agents[0]);
+  await settle();
+  assert.deepEqual(recent(), ["api", "web"]);
+  assert.equal(listings, before + 1);
+
+  agents.unshift(agent("w3", "p1", 0));
+  void store.setRecentView(true);
+  await settle();
+  assert.ok(store.getSnapshot().recent!.workspaces["srv:w3"], "a slow host holds nothing up");
+
+  await store.setRecentView(false);
+  assert.equal(released, 1);
+});
