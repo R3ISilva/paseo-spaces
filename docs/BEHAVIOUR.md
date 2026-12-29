@@ -91,6 +91,8 @@ sections.
 - Headings are small capitals with a line beside them. Project names are slightly larger and
   brighter than workspace names, which are indented and dimmed until selected. The bright colour
   is taken from a workspace's name and remembered for a start with every project closed.
+- Workspaces with no project (Paseo's "No project" group) sit at the top of the space that unsorted
+  projects belong to, the first one unless reordered, and fold with it.
 - A project dragged and let go under another Space's heading moves to that Space. The heading
   it would move to is highlighted. Escape calls the drag off.
 - Each project's menu gains a "Move to space" section listing every Space, the current one

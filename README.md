@@ -20,7 +20,8 @@ Settings, Sidebar, Header. That setting is kept per device, so the desktop keeps
 - **Command center.** ⌘K lists "Switch to space: …", "New space" and "Manage spaces".
 - **Sidebar.** Each Space is a section heading with its projects under it; press it to fold or open
   them, and drag a project under another heading to move it there. Each open project's block is tinted
-  with the main colour of its icon; closed projects are compact rows. Paseo's jump shortcut (⌘1 to ⌘9 on the Mac app) counts the workspaces on show, top to
+  with the main colour of its icon; closed projects are compact rows. Workspaces with no project
+  sit at the top of the first space. Paseo's jump shortcut (⌘1 to ⌘9 on the Mac app) counts the workspaces on show, top to
   bottom. Each project's menu gets a "Move to space" section. Pinned workspaces stay in Pinned.
 - **Manage screen.** Every Space, with arrows to reorder them, and every project on every
   connected host, each with a Space picker. On phones, where the sidebar can't be filtered, the Spaces row opens this screen

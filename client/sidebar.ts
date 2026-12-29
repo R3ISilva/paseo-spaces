@@ -14,6 +14,8 @@ const OWNED = "data-spaces-owned";
 const ORDER = "data-spaces-order";
 /** On the heading a dragged project would move to. */
 const DROP = "data-spaces-drop";
+/** On the column of projects, so that the "No project" group beside it can be ordered among them. */
+const FLAT = "data-spaces-flat";
 /** On a closed project's block, drawn as a plain compact row. */
 const CLOSED = "data-spaces-closed";
 /** On a project block, tinted with its icon's colour. */
@@ -36,6 +38,10 @@ const MENU_MARKER = "sidebar-project-menu-open-settings-";
 const PROJECT_LIST = '[data-testid="sidebar-project-workspace-list-scroll"]';
 const SECTION_HEADER = '[data-testid="sidebar-workspaces-section-header"]';
 const SECTION_TITLE = '[data-testid="sidebar-workspaces-section-header-title"]';
+const NO_PROJECT = '[data-testid="sidebar-no-project-group"]';
+const NO_PROJECT_HEADER = '[data-testid="sidebar-no-project-group-header"]';
+/** What tints the open "No project" group, which has no icon. */
+const NEUTRAL = "rgb(128, 128, 128)";
 const LIST_END = '[data-testid="sidebar-toast-clearance"]';
 
 const CSS = `
@@ -55,10 +61,11 @@ const CSS = `
 [${TITLED}] [${OWNED}="space"]{color:color-mix(in srgb,var(${TITLE_COLOR}) 85%,transparent)!important}
 [${CLOSED}][role="group"],[${CLOSED}] [role="group"]{padding-bottom:0!important}
 [${TINT}][role="group"],[${TINT}] [role="group"]{padding-bottom:6px!important}
+[${FLAT}]{display:contents!important}
 [${OWNED}="space"]:hover{background:rgba(128,128,128,.14)}
 [${OWNED}="space"][${DROP}]{background:rgba(128,128,128,.25);box-shadow:inset 0 0 0 1px rgba(128,128,128,.6)}
 [${OWNED}="space"]>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-[${TITLED}] [${ORDER}] [data-testid^="${PROJECT_ROW}"] [data-testid]:is(${PROJECT_ICON})+* [dir="auto"]{color:var(${TITLE_COLOR})!important;font-weight:500!important;font-size:14.5px!important}
+[${TITLED}] [${ORDER}] [data-testid^="${PROJECT_ROW}"] [data-testid]:is(${PROJECT_ICON})+* [dir="auto"],[${TITLED}] [${ORDER}] ${NO_PROJECT_HEADER} [dir="auto"]{color:var(${TITLE_COLOR})!important;font-weight:500!important;font-size:14.5px!important}
 [${ORDER}] [data-testid^="sidebar-workspace-title-"]{opacity:.65}
 [${ORDER}] [data-testid^="sidebar-workspace-list-"]{padding-left:12px}
 [${ORDER}] [aria-selected="true"] [data-testid^="sidebar-workspace-title-"]{opacity:1}
@@ -228,8 +235,10 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
       element.removeAttribute(ORDER);
       tint(element, null);
       element.removeAttribute(CLOSED);
+      hide(element, false);
     }
     ordered.clear();
+    for (const element of doc.querySelectorAll(`[${FLAT}]`)) element.removeAttribute(FLAT);
     for (const button of headings.values()) button.remove();
     headings.clear();
     const root = (doc.querySelector(PROJECT_LIST) ?? doc.body) as HTMLElement;
@@ -254,7 +263,26 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     }
   }
 
-  function groupProjects({ layout, collapsed }: Snapshot) {
+  /** Where a Space's projects sit among the headings. */
+  const placeIn = ({ layout }: Snapshot, space: string) =>
+    (layout.spaces.findIndex((one) => one.id === space) + 1) * 2 + 1;
+
+  // The workspaces with no project go where unsorted projects do, above them. Paseo draws them
+  // outside the column of projects, so the column gives up its own box for the two to be ordered.
+  function groupLoose(snapshot: Snapshot, column: Element) {
+    const loose = doc.querySelector(NO_PROJECT) as HTMLElement | null;
+    if (!loose || loose.parentElement !== column.parentElement) return;
+    if (!column.hasAttribute(FLAT)) column.setAttribute(FLAT, "");
+    const space = spaceFor(snapshot.layout, "");
+    order(loose, placeIn(snapshot, space));
+    hide(loose, snapshot.collapsed.includes(space));
+    const open = loose.querySelector(`[data-testid^="${WORKSPACE_ROW}"]`) !== null;
+    if (loose.hasAttribute(CLOSED) === open) loose.toggleAttribute(CLOSED, !open);
+    tint(loose, open ? NEUTRAL : null);
+  }
+
+  function groupProjects(snapshot: Snapshot) {
+    const { layout, collapsed } = snapshot;
     const list = doc.querySelector(PROJECT_LIST) ?? doc.body;
     const keys: string[] = [];
     let column: Element | null = null;
@@ -267,13 +295,14 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
       const block = (wrapper.children.length === 1 ? wrapper : group) as HTMLElement;
       column = block.parentElement;
       const space = spaceFor(layout, key);
-      order(block, (layout.spaces.findIndex((one) => one.id === space) + 1) * 2 + 1);
+      order(block, placeIn(snapshot, space));
       hide(block, collapsed.includes(space));
       const icon = row.querySelector(PROJECT_ICON);
       const open = block.querySelector(`[data-testid^="${WORKSPACE_ROW}"]`) !== null;
       if (block.hasAttribute(CLOSED) === open) block.toggleAttribute(CLOSED, !open);
       tint(block, open && icon ? colorOf(icon) : null);
     }
+    if (column) groupLoose(snapshot, column);
     // Project names are titles: give them the colour of the text, not Paseo's muted one.
     const name = list.querySelector('[data-testid^="sidebar-workspace-title-"]');
     const seen = name && doc.defaultView?.getComputedStyle?.(name)?.color;

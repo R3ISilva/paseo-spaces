@@ -488,3 +488,22 @@ test("Sidebar: project names stay bright when every project starts closed", asyn
   assert.equal($(list).hasAttribute("data-spaces-titled"), true);
   unmount();
 });
+
+test("Sidebar: the No project group goes under the first Space, and folds with it", async () => {
+  const loose = `<div role="group" data-testid="sidebar-no-project-group" id="loose"><div data-testid="sidebar-workspace-row-srv:w_loose">Test</div></div>`;
+  const html = page()
+    .replace(
+      '<div data-testid="sidebar-project-workspace-list-scroll">',
+      `$&<div id="both">${loose}<div id="column">`,
+    )
+    .replace("</div></aside><main>", "</div></div></div></aside><main>");
+  const { $, document, isHidden, store, unmount } = await setup(html);
+  assert.equal($("#column").hasAttribute("data-spaces-flat"), true);
+  assert.equal(orderOf($("#loose")), orderOf($("#api")));
+  store.toggle("s1");
+  await settle();
+  assert.equal(isHidden("#loose"), true);
+  unmount();
+  assert.equal(document.querySelector("[data-spaces-flat]"), null);
+  assert.equal(isHidden("#loose"), false);
+});
