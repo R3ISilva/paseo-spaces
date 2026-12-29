@@ -7,7 +7,28 @@ export interface HostProjectEntry {
   projectCustomName?: string | null;
   projectRootPath: string;
 }
+/** As much of an agent as says when and where it was used. */
+export interface HostAgentEntry {
+  agent: {
+    workspaceId?: string;
+    status: string;
+    createdAt: string;
+    updatedAt: string;
+    lastUserMessageAt: string | null;
+  };
+  project?: { projectKey: string };
+}
 export interface HostApi {
+  agents: {
+    list(options: {
+      filter: { includeArchived: boolean };
+      sort: { key: "updated_at"; direction: "desc" }[];
+      page: { limit: number; cursor?: string };
+    }): Promise<{
+      entries: readonly HostAgentEntry[];
+      pageInfo: { hasMore: boolean; nextCursor?: string | null };
+    }>;
+  };
   projects: { list(): Promise<{ projects: readonly HostProjectEntry[] }> };
   workspaces: {
     list(options: { page: { limit: number; cursor?: string } }): Promise<{
@@ -77,4 +98,51 @@ export async function listHostPlacements(api: HostApi, serverId: string) {
     if (!cursor || visited.has(cursor)) return placements;
     visited.add(cursor);
   }
+}
+
+/** The agents running now, or started or written to since `since`, archived ones included. */
+async function agentsSince(api: HostApi, since: number) {
+  const found: HostAgentEntry[] = [];
+  const visited = new Set<string>();
+  let cursor: string | undefined;
+  for (;;) {
+    const { entries, pageInfo } = await api.agents.list({
+      filter: { includeArchived: true },
+      sort: [{ key: "updated_at", direction: "desc" }],
+      page: { limit: 200, ...(cursor && { cursor }) },
+    });
+    for (const entry of entries) {
+      const { status, createdAt, lastUserMessageAt, updatedAt } = entry.agent;
+      // Newest first, and no agent is used without being updated: the rest are all older.
+      if (Date.parse(updatedAt) < since) return found;
+      const used = Math.max(Date.parse(createdAt), Date.parse(lastUserMessageAt ?? createdAt));
+      if (status === "running" || used >= since) found.push(entry);
+    }
+    cursor = pageInfo.hasMore ? (pageInfo.nextCursor ?? undefined) : undefined;
+    if (!cursor || visited.has(cursor)) return found;
+    visited.add(cursor);
+  }
+}
+
+/**
+ * The projects (by sidebar view key) and workspaces (by sidebar row key) of a host that had an
+ * agent since `since`.
+ */
+export async function listHostRecent(api: HostApi, serverId: string, since: number) {
+  const agents = await agentsSince(api, since);
+  const { projects } = await api.projects.list();
+  const keys = viewKeys(serverId, projects);
+  const byProjectKey = new Map<string, string[]>();
+  for (const { projectId, projectKey } of projects)
+    if (projectKey)
+      byProjectKey.set(projectKey, [...(byProjectKey.get(projectKey) ?? []), keys.get(projectId)!]);
+  const found = { projects: new Set<string>(), workspaces: new Set<string>() };
+  for (const { agent, project } of agents) {
+    if (agent.workspaceId) found.workspaces.add(`${serverId}:${agent.workspaceId}`);
+    // The daemon names an agent's project by its id here, despite the field being `projectKey`.
+    const named = project?.projectKey ?? "";
+    const view = keys.get(named);
+    for (const one of view ? [view] : (byProjectKey.get(named) ?? [])) found.projects.add(one);
+  }
+  return found;
 }

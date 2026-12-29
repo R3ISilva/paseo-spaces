@@ -124,6 +124,16 @@ sections.
   workspace counts, so switching Spaces leaves the open chat alone. An unknown workspace changes
   nothing, and a project just created is left to join the current Space.
 
+## Recent view (desktop app and web)
+
+- On by default, switched in the switcher, remembered per client.
+- On, the headings are **Recent** and **Others** in place of the Spaces. Space assignments are not
+  changed. Dragging between headings and "Move to space" are off.
+- A project is Recent if any of its agents, archived ones included, is running, or was created or
+  sent a message in the last two days, on any connected host.
+- "No project" workspaces go to Recent when one on show had such an agent.
+- Refreshed every 15 seconds. Projects keep Paseo's order within a group.
+
 ## Manage screen (all clients)
 
 - Lists the Spaces (move up, move down, rename, remove, add) and every project on every connected

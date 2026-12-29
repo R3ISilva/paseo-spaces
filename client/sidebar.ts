@@ -1,10 +1,10 @@
 // Desktop and web sidebar: groups the projects under a heading for each Space, which folds them
-// away; tints each project's block with its icon's colour; numbers the workspaces on show for Paseo's jump shortcut; and adds the "Move to space"
+// away (or, if chosen, under Recent and Others); tints each project's block with its icon's colour; numbers the workspaces on show for Paseo's jump shortcut; and adds the "Move to space"
 // menu section. Paseo has no API for these, so they work on the sidebar's own elements, found by
 // the test IDs Paseo gives them. Everything added is removed again when the plugin stops.
 import { spaceFor } from "../shared/layout";
 import { iconColors } from "./color";
-import type { Snapshot, Store } from "./store";
+import { OTHERS, RECENT, type Snapshot, type Store } from "./store";
 
 const HIDDEN = "data-spaces-hidden";
 /** On Paseo's own number badge, and on what our badge covers, while we number the rows. */
@@ -70,11 +70,11 @@ const CSS = `
 [${TITLED}] [${ORDER}] [data-testid^="${PROJECT_ROW}"] [data-testid]:is(${PROJECT_ICON})+* [dir="auto"],[${TITLED}] [${ORDER}] ${NO_PROJECT_HEADER} [dir="auto"]{color:var(${TITLE_COLOR})!important;font-weight:400!important;font-size:14.5px!important}
 [${ORDER}] [data-testid^="sidebar-workspace-title-"]{opacity:.65}
 [${ORDER}] [data-testid^="sidebar-workspace-list-"]{padding-left:12px}
-[${ORDER}] [aria-selected="true"] [data-testid^="sidebar-workspace-title-"]{opacity:1}
+[${ORDER}] [aria-selected="true"] [data-testid^="sidebar-workspace-title-"]{opacity:1;font-weight:500!important}
 [${TINT}]{--spaces-shade:color-mix(in srgb,var(${TINT_COLOR}) 80%,black);border-radius:8px;margin:2px 0 4px;background:color-mix(in srgb,var(--spaces-shade) 8%,transparent)}
 [${TINT}] [data-testid^="${PROJECT_ROW}"]{border-radius:8px;background:transparent!important}
 [${TINT}] [data-testid^="${PROJECT_ROW}"]:hover{background:color-mix(in srgb,var(--spaces-shade) 20%,transparent)!important}
-[${TINT}] [data-testid^="${WORKSPACE_ROW}"][aria-selected="true"]{background:color-mix(in srgb,var(--spaces-shade) 20%,transparent)!important}
+[${ORDER}] [data-testid^="${WORKSPACE_ROW}"][aria-selected="true"]{border-radius:6px;background:color-mix(in srgb,var(${TITLE_COLOR},currentColor) 7%,transparent)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(${TITLE_COLOR},currentColor) 12%,transparent),0 1px 4px rgba(0,0,0,.22)}
 `;
 
 // The address Paseo gives an open workspace.
@@ -221,8 +221,11 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     button.addEventListener("click", () => {
       // With Paseo's own section folded, a press opens it and this Space.
       const section = doc.querySelector(SECTION_HEADER) as HTMLElement | null;
-      if (section?.getAttribute("aria-expanded") !== "false") return store.toggle(id);
-      store.select(id);
+      const group = id === RECENT || id === OTHERS ? id : null;
+      if (section?.getAttribute("aria-expanded") !== "false")
+        return group ? store.toggleGroup(group) : store.toggle(id);
+      if (group) store.unfold(group);
+      else store.select(id);
       section.click();
     });
     headings.set(id, button);
@@ -280,26 +283,49 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     }
   }
 
-  /** Where a Space's projects sit among the headings. */
-  const placeIn = ({ layout }: Snapshot, space: string) =>
-    (layout.spaces.findIndex((one) => one.id === space) + 1) * 2 + 1;
+  /** What the sidebar is grouped into: the Spaces, or Recent and Others once those are known. */
+  function grouping({ layout, recentView, recent }: Snapshot) {
+    const lately = recentView ? recent : null;
+    const groups = lately
+      ? [
+          { id: RECENT, name: "Recent" },
+          { id: OTHERS, name: "Others" },
+        ]
+      : layout.spaces;
+    /** The group of a project, or with no key of the "No project" workspaces. */
+    const groupOf = (key: string, block: Element) => {
+      if (!lately) return spaceFor(layout, key);
+      const used =
+        lately.projects.includes(key) ||
+        [...block.querySelectorAll(`[data-testid^="${WORKSPACE_ROW}"]`)].some((row) =>
+          lately.workspaces.includes(keyOf(row, WORKSPACE_ROW)),
+        );
+      return used ? RECENT : OTHERS;
+    };
+    /** Where a group's projects sit among the headings. */
+    const placeIn = (id: string) => (groups.findIndex((one) => one.id === id) + 1) * 2 + 1;
+    return { groups, groupOf, placeIn };
+  }
+  type Grouping = ReturnType<typeof grouping>;
 
   // The workspaces with no project go where unsorted projects do, above them. Paseo draws them
   // outside the column of projects, so the column gives up its own box for the two to be ordered.
-  function groupLoose(snapshot: Snapshot, column: Element) {
+  function groupLoose(snapshot: Snapshot, { groupOf, placeIn }: Grouping, column: Element) {
     const loose = doc.querySelector(NO_PROJECT) as HTMLElement | null;
     if (!loose || loose.parentElement !== column.parentElement) return;
     if (!column.hasAttribute(FLAT)) column.setAttribute(FLAT, "");
-    const space = spaceFor(snapshot.layout, "");
-    order(loose, placeIn(snapshot, space));
-    hide(loose, snapshot.collapsed.includes(space));
+    const group = groupOf("", loose);
+    order(loose, placeIn(group));
+    hide(loose, snapshot.collapsed.includes(group));
     const open = loose.querySelector(`[data-testid^="${WORKSPACE_ROW}"]`) !== null;
     if (loose.hasAttribute(CLOSED) === open) loose.toggleAttribute(CLOSED, !open);
     tint(loose, open ? NEUTRAL : null);
   }
 
   function groupProjects(snapshot: Snapshot) {
-    const { layout, collapsed } = snapshot;
+    const { collapsed } = snapshot;
+    const grouped = grouping(snapshot);
+    const { groups, groupOf, placeIn } = grouped;
     const list = doc.querySelector(PROJECT_LIST) ?? doc.body;
     const keys: string[] = [];
     let column: Element | null = null;
@@ -311,15 +337,15 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
       const wrapper = group.parentElement!;
       const block = (wrapper.children.length === 1 ? wrapper : group) as HTMLElement;
       column = block.parentElement;
-      const space = spaceFor(layout, key);
-      order(block, placeIn(snapshot, space));
-      hide(block, collapsed.includes(space));
+      const own = groupOf(key, block);
+      order(block, placeIn(own));
+      hide(block, collapsed.includes(own));
       const icon = row.querySelector(PROJECT_ICON);
       const open = block.querySelector(`[data-testid^="${WORKSPACE_ROW}"]`) !== null;
       if (block.hasAttribute(CLOSED) === open) block.toggleAttribute(CLOSED, !open);
       tint(block, open && icon ? colorOf(icon) : null);
     }
-    if (column) groupLoose(snapshot, column);
+    if (column) groupLoose(snapshot, grouped, column);
     // Project names are titles: give them the colour of the text, not Paseo's muted one.
     const name = list.querySelector('[data-testid^="sidebar-workspace-title-"]');
     const seen = name && doc.defaultView?.getComputedStyle?.(name)?.color;
@@ -342,11 +368,11 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     const title = doc.querySelector(SECTION_TITLE);
     const look = title && doc.defaultView?.getComputedStyle?.(textLeaf(title, doc.head) ?? title);
     for (const [id, button] of headings)
-      if (!layout.spaces.some((space) => space.id === id)) {
+      if (!groups.some((group) => group.id === id)) {
         button.remove();
         headings.delete(id);
       }
-    layout.spaces.forEach((space, index) => {
+    groups.forEach((space, index) => {
       const button = heading(space.id);
       if (button.parentElement !== parent)
         parent.insertBefore(button, parent === end?.parentElement ? end : null);
@@ -436,7 +462,10 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     menu.dispatchEvent(escape);
   }
 
-  function decorateMenus({ layout, saving, error }: Snapshot) {
+  function decorateMenus({ layout, saving, error, recentView }: Snapshot) {
+    // Recent and Others sort themselves: there is no Space to move to.
+    if (recentView) for (const section of sections) section.remove();
+    if (recentView) return sections.clear();
     for (const marker of doc.querySelectorAll(`[data-testid^="${MENU_MARKER}"]`)) {
       const key = keyOf(marker, MENU_MARKER);
       const menu = marker.closest('[role="menu"]') ?? marker.parentElement;

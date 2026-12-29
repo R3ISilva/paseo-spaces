@@ -1,4 +1,4 @@
-import type { HostApi, HostProjectEntry } from "../client/hosts";
+import type { HostAgentEntry, HostApi, HostProjectEntry } from "../client/hosts";
 import { createStore, type Memory, type StoreOptions } from "../client/store";
 
 export const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -42,8 +42,12 @@ export function fakeHost(
   projects: HostProjectEntry[],
   workspaces: { id: string; projectId: string }[],
   pageSize = 200,
+  agents: HostAgentEntry[] = [],
 ): HostApi {
   return {
+    agents: {
+      list: async () => ({ entries: agents, pageInfo: { hasMore: false } }),
+    },
     projects: { list: async () => ({ projects }) },
     workspaces: {
       list: async ({ page }) => {

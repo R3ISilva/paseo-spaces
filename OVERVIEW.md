@@ -44,6 +44,12 @@ app, Ctrl on other desktop apps, Alt in a browser) counts the workspaces on show
 On phones the sidebar is not grouped, so the Spaces row opens the manage screen instead, where
 you sort projects.
 
+## Recent and Others
+
+The sidebar starts grouped by use: **Recent** for projects that had an agent in
+the last two days, **Others** for the rest. Your spaces are untouched and come back when you
+switch it off in the Spaces menu.
+
 ## Setup
 
 Keep Spaces shown in Settings, Sidebar, Header: its row is hidden while the button is in place,

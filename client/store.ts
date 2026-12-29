@@ -15,7 +15,20 @@ import {
   spaceFor,
   stepFrom,
 } from "../shared/layout";
-import { type HostLookup, listHostPlacements, viewKeys } from "./hosts";
+import { type HostLookup, listHostPlacements, listHostRecent, viewKeys } from "./hosts";
+
+/** The two groups of the Recent view. Space ids are `s1`, `s2`…, so these never clash. */
+export const RECENT = "recent";
+export const OTHERS = "others";
+export const RECENT_DAYS = 2;
+const RECENT_MS = RECENT_DAYS * 24 * 60 * 60 * 1000;
+
+export interface Recent {
+  /** Project view keys. */
+  projects: readonly string[];
+  /** `serverId:workspaceId`, for the workspaces with no project. */
+  workspaces: readonly string[];
+}
 
 export interface Snapshot {
   status: "loading" | "ready" | "error";
@@ -25,10 +38,14 @@ export interface Snapshot {
   layout: Layout;
   /** This client's current Space: the one last used, which new projects join. */
   current: string;
-  /** The Spaces folded shut in this client's sidebar. */
+  /** The Spaces, or Recent view groups, folded shut in this client's sidebar. */
   collapsed: readonly string[];
   /** `serverId:workspaceId` → project view key, for workspaces on tracked hosts. */
   placements: Readonly<Record<string, string>>;
+  /** This client shows Recent and Others in place of the Spaces. */
+  recentView: boolean;
+  /** What had an agent lately; null until the Recent view has been loaded. */
+  recent: Recent | null;
 }
 
 /** Where the current Space is remembered between sessions, if anywhere. */
@@ -43,6 +60,9 @@ export interface StoreOptions {
   memory?: Memory;
   /** Where the folded Spaces are remembered, as a JSON list of ids. */
   folds?: Memory;
+  /** Where it is remembered that this client shows the Recent view. */
+  view?: Memory;
+  now?: () => number;
   /**
    * Whether this client may put new projects in its current Space right now. Leave it out on
    * clients that never should; the client the person is using should answer true.
@@ -72,6 +92,8 @@ export function createStore({
   memory,
   folds,
   placeNew,
+  view,
+  now = Date.now,
   retryDelays = RETRY_DELAYS,
 }: StoreOptions) {
   const contract = settingsRpc(layoutSettings.id);
@@ -100,6 +122,9 @@ export function createStore({
     current: memory?.read() ?? "s1",
     placements: {},
     collapsed: readFolds(folds),
+    // On until switched off, where the choice can be remembered.
+    recentView: view !== undefined && view.read() !== "off",
+    recent: null,
   };
 
   function set(patch: Partial<Snapshot>) {
@@ -249,6 +274,29 @@ export function createStore({
     );
   }
 
+  // What each host had lately. A host that cannot be reached keeps what it had.
+  const lately = new Map<string, Awaited<ReturnType<typeof listHostRecent>>>();
+  async function loadRecent() {
+    if (!lookup || !snapshot.recentView || online.length === 0) return;
+    await Promise.all(
+      online.map(async (serverId) => {
+        try {
+          const since = now() - RECENT_MS;
+          lately.set(serverId, await listHostRecent(lookup(serverId), serverId, since));
+        } catch {
+          /* Tried again at the next refresh. */
+        }
+      }),
+    );
+    if (lately.size === 0) return;
+    const all = [...lately.values()];
+    const recent: Recent = {
+      projects: [...new Set(all.flatMap((host) => [...host.projects]))].sort(),
+      workspaces: [...new Set(all.flatMap((host) => [...host.workspaces]))].sort(),
+    };
+    if (JSON.stringify(recent) !== JSON.stringify(snapshot.recent)) set({ recent });
+  }
+
   // The first time a host is listed, its projects are taken as they are. A project that turns
   // up on it later is new.
   async function arrivals(serverId: string): Promise<Arrival[]> {
@@ -308,10 +356,14 @@ export function createStore({
     set({ collapsed });
   }
 
+  const unfold = (id: string) => {
+    if (snapshot.collapsed.includes(id)) setFolds(snapshot.collapsed.filter((one) => one !== id));
+  };
+
   /** Make this the current Space, unfolding it. */
   function select(id: string) {
     if (!hasSpace(snapshot.layout, id)) return;
-    if (snapshot.collapsed.includes(id)) setFolds(snapshot.collapsed.filter((one) => one !== id));
+    unfold(id);
     if (id === snapshot.current) return;
     memory?.write(id);
     set({ current: id });
@@ -338,6 +390,18 @@ export function createStore({
     toggle(id: string) {
       if (snapshot.collapsed.includes(id)) select(id);
       else if (hasSpace(snapshot.layout, id)) setFolds([...snapshot.collapsed, id]);
+    },
+    unfold,
+    /** Fold a group of the Recent view shut, or open it. */
+    toggleGroup(id: typeof RECENT | typeof OTHERS) {
+      if (snapshot.collapsed.includes(id)) unfold(id);
+      else setFolds([...snapshot.collapsed, id]);
+    },
+    /** Show Recent and Others in this client's sidebar, or go back to the Spaces. */
+    setRecentView(on: boolean) {
+      view?.write(on ? "on" : "off");
+      set({ recentView: on });
+      return loadRecent();
     },
     step(delta: number) {
       select(stepFrom(snapshot.layout, snapshot.current, delta));
@@ -388,13 +452,19 @@ export function createStore({
       if (project === undefined || snapshot.status !== "ready") return null;
       if (snapshot.layout.assignments[project] !== undefined || listed.has(project))
         select(spaceFor(snapshot.layout, project));
+      if (snapshot.recentView)
+        unfold(snapshot.recent?.projects.includes(project) ? RECENT : OTHERS);
       return project;
     },
     /** The hosts online now. One not listed before is listed straight away. */
     setHosts(serverIds: Iterable<string>) {
-      online = [...new Set(serverIds)];
-      if (online.some((id) => !known.has(id))) return place();
-      return Promise.resolve();
+      const next = [...new Set(serverIds)];
+      const added = next.some((id) => !online.includes(id));
+      for (const id of lately.keys()) if (!next.includes(id)) lately.delete(id);
+      online = next;
+      const recent = added ? loadRecent() : Promise.resolve();
+      const placed = online.some((id) => !known.has(id)) ? place() : Promise.resolve();
+      return Promise.all([recent, placed]).then(() => {});
     },
     /** List the hosts for new projects now, say when this window gets focus back. */
     placeNow: place,
@@ -421,6 +491,7 @@ export function createStore({
         void refresh();
         void loadPlacements(hosts);
         void place();
+        void loadRecent();
       }, intervalMs);
       return () => {
         clearInterval(timer);

@@ -34,6 +34,13 @@ Projects are matched by the key Paseo's sidebar uses for them, so a project chec
 hosts belongs to one Space. A project you create joins the Space you are in; projects you have
 not sorted otherwise belong to the first Space.
 
+## Recent and Others
+
+**Recent (2 days) and Others**, in the Spaces menu, groups by use instead of by space. It starts on.
+**Recent** holds the projects that had an agent in the last two days, archived agents included,
+and **Others** holds the rest. Switch it off to get your spaces back as they were. The choice is
+remembered per device.
+
 ## Install
 
 Requires Paseo 0.15 or later.

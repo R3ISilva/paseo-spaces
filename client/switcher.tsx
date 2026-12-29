@@ -14,7 +14,7 @@ import { removalTarget, type Space } from "../shared/layout";
 import { giveWayOnFocus } from "./focus";
 import type { SwitcherControl } from "./keys";
 import { HEADER_BUTTON, type HeaderMenu } from "./sidebar";
-import type { Store } from "./store";
+import { RECENT_DAYS, type Store } from "./store";
 
 type Colors = PluginPopoverProps["theme"]["colors"];
 type Focusable = { focus?(): void } | null;
@@ -208,7 +208,7 @@ export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOpt
     openScreen: PluginPopoverProps["openScreen"];
     colors: Colors;
   }) {
-    const { status, layout, current, saving, error } = useSnapshot();
+    const { status, layout, current, saving, error, recentView } = useSnapshot();
     const [mode, setMode] = useState<Mode>({ kind: "list" });
     const toList = () => setMode({ kind: "list" });
 
@@ -241,7 +241,8 @@ export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOpt
 
     // While the list shows, 1–9 pick that Space.
     useEffect(() => {
-      if (!keyboard || mode.kind !== "list" || typeof document === "undefined") return;
+      if (!keyboard || recentView || mode.kind !== "list" || typeof document === "undefined")
+        return;
       const onKeyDown = (event: KeyboardEvent) => {
         if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         const digit = /^Digit([1-9])$/.exec(event.code);
@@ -298,6 +299,37 @@ export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOpt
     }
 
     const active = layout.spaces.find((space) => space.id === current) ?? layout.spaces[0];
+    const recentToggle = (
+      <SpaceRow
+        colors={colors}
+        label={`Recent (${RECENT_DAYS} days) and Others`}
+        checked={recentView}
+        onPress={() => {
+          void store.setRecentView(!recentView);
+          finish();
+        }}
+      />
+    );
+    const manage = (
+      <Action
+        colors={colors}
+        icon="Settings2"
+        label="Manage spaces…"
+        onPress={() => {
+          dismiss();
+          openScreen({ screenId: "manage" });
+        }}
+      />
+    );
+    const rule = <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 4 }} />;
+    if (recentView)
+      return (
+        <View style={panel}>
+          {recentToggle}
+          {rule}
+          {manage}
+        </View>
+      );
     return (
       <View style={panel}>
         <View style={header}>
@@ -317,7 +349,9 @@ export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOpt
             }}
           />
         ))}
-        <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 4 }} />
+        {rule}
+        {recentToggle}
+        {rule}
         <Action
           colors={colors}
           icon="Plus"
@@ -341,15 +375,7 @@ export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOpt
           disabled={saving || layout.spaces.length === 1}
           onPress={() => setMode({ kind: "remove", space: active })}
         />
-        <Action
-          colors={colors}
-          icon="Settings2"
-          label="Manage spaces…"
-          onPress={() => {
-            dismiss();
-            openScreen({ screenId: "manage" });
-          }}
-        />
+        {manage}
         {error ? <Text style={errorText(colors)}>{error}</Text> : null}
       </View>
     );
