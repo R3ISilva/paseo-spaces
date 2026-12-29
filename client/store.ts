@@ -17,7 +17,7 @@ import {
 } from "../shared/layout";
 import { type HostLookup, listHostPlacements, listHostRecent, viewKeys } from "./hosts";
 
-/** The two groups of the Recent view. Space ids are `s1`, `s2`…, so these never clash. */
+/** The ungrouped top (recent) and collapsible Others section of the Recent view. Space ids are `s1`, `s2`…, so these never clash. */
 export const RECENT = "recent";
 export const OTHERS = "others";
 export const RECENT_DAYS = 2;
@@ -450,8 +450,8 @@ export function createStore({
       const latest = snapshot.recent?.projects[key] ?? 0;
       if (latest > used) setSuspend(key, latest);
     },
-    /** Fold a group of the Recent view shut, or open it. */
-    toggleGroup(id: typeof RECENT | typeof OTHERS) {
+    /** Fold the Others group of the Recent view shut, or open it. */
+    toggleGroup(id: typeof OTHERS) {
       if (snapshot.collapsed.includes(id)) unfold(id);
       else setFolds([...snapshot.collapsed, id]);
     },
@@ -508,7 +508,7 @@ export function createStore({
       if (snapshot.recentView) {
         const used = snapshot.recent?.projects[project];
         const lately = used !== undefined && used > (snapshot.suspended[project] ?? 0);
-        unfold(lately ? RECENT : OTHERS);
+        if (!lately) unfold(OTHERS);
       }
       return project;
     },
@@ -562,7 +562,9 @@ export function createStore({
 function readFolds(folds: Memory | undefined): string[] {
   try {
     const value: unknown = JSON.parse(folds?.read() ?? "[]");
-    return Array.isArray(value) ? value.filter((id) => typeof id === "string") : [];
+    return Array.isArray(value)
+      ? value.filter((id) => typeof id === "string" && id !== RECENT)
+      : [];
   } catch {
     return [];
   }

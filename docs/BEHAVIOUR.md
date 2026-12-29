@@ -128,15 +128,17 @@ sections.
 ## Recent view (desktop app and web)
 
 - On by default, switched in the switcher, remembered per client.
-- On, the headings are **Recent** and **Others** in place of the Spaces. Space assignments are not
-  changed. Dragging between headings and "Move to space" are off.
-- A project is Recent if any of its agents, archived ones included, is running, or was created or
+- On, recent projects stay at the root directly under Workspaces with no heading, and the rest sit
+  under a collapsible **Others** heading in place of the Spaces. Space assignments are not changed.
+  Dragging between headings and "Move to space" are off.
+- A project is recent if any of its agents, archived ones included, is running, or was created or
   sent a message in the last two days, on any connected host.
-- "No project" workspaces go to Recent when one on show had such an agent.
-- **Suspend.** Each project under Recent has a button beside Paseo's "new workspace" one, shown
-  on hover. It moves the project to Others, as if its two days had passed. It comes back once one
-  of its agents is created or sent a message after that; an agent that only goes on running does
-  not bring it back. Remembered per client.
+- "No project" workspaces stay at the root when one on show had such an agent, and go to Others
+  otherwise.
+- **Suspend.** Each recent project has a button beside Paseo's "new workspace" one, shown on hover.
+  It moves the project to Others, as if its two days had passed. It comes back once one of its
+  agents is created or sent a message after that; an agent that only goes on running does not bring
+  it back. Remembered per client.
 - Refreshed every 15 seconds. Projects keep Paseo's order within a group.
 
 ## Manage screen (all clients)

@@ -37,12 +37,12 @@ not sorted otherwise belong to the first Space.
 ## Recent and Others
 
 **Recent (2 days) and Others**, in the Spaces menu, groups by use instead of by space. It starts on.
-**Recent** holds the projects that had an agent in the last two days, archived agents included,
-and **Others** holds the rest. Switch it off to get your spaces back as they were. The choice is
-remembered per device.
+Projects that had an agent in the last two days, archived agents included, stay at the top right
+under Workspaces, and **Others** holds the rest under a collapsible heading. Switch it off to get
+your spaces back as they were. The choice is remembered per device.
 
-Hover a project under Recent and press the pause button beside "new workspace" to suspend it. It
-moves to Others, and comes back when you start a chat or send a message there.
+Hover a recent project and press the pause button beside "new workspace" to suspend it. It moves to
+Others, and comes back when you start a chat or send a message there.
 
 ## Install
 

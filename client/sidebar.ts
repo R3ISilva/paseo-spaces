@@ -1,5 +1,5 @@
 // Desktop and web sidebar: groups the projects under a heading for each Space, which folds them
-// away (or, if chosen, under Recent and Others); tints each project's block with its icon's colour; numbers the workspaces on show for Paseo's jump shortcut; and adds the "Move to space"
+// away (or, if chosen, leaves recent projects at the root and puts the rest under Others); tints each project's block with its icon's colour; numbers the workspaces on show for Paseo's jump shortcut; and adds the "Move to space"
 // menu section. Paseo has no API for these, so they work on the sidebar's own elements, found by
 // the test IDs Paseo gives them. Everything added is removed again when the plugin stops.
 import { spaceFor } from "../shared/layout";
@@ -245,7 +245,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     button.addEventListener("click", () => {
       // With Paseo's own section folded, a press opens it and this Space.
       const section = doc.querySelector(SECTION_HEADER) as HTMLElement | null;
-      const group = id === RECENT || id === OTHERS ? id : null;
+      const group = id === OTHERS ? id : null;
       if (section?.getAttribute("aria-expanded") !== "false")
         return group ? store.toggleGroup(group) : store.toggle(id);
       if (group) store.unfold(group);
@@ -370,15 +370,13 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     }
   }
 
-  /** What the sidebar is grouped into: the Spaces, or Recent and Others once those are known. */
+  /**
+   * What the sidebar is grouped into: the Spaces, or recent projects ungrouped at the root with
+   * the rest under Others once recency is known.
+   */
   function grouping({ layout, recentView, recent, suspended }: Snapshot) {
     const lately = recentView ? recent : null;
-    const groups = lately
-      ? [
-          { id: RECENT, name: "Recent" },
-          { id: OTHERS, name: "Others" },
-        ]
-      : layout.spaces;
+    const groups = lately ? [{ id: OTHERS, name: "Others" }] : layout.spaces;
     /** When a project, or with no key the "No project" workspaces, was last used lately. */
     const usedAt = (key: string, block: Element) => {
       let used = lately?.projects[key] ?? 0;
@@ -391,8 +389,9 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
       if (!lately) return spaceFor(layout, key);
       return usedAt(key, block) > (suspended[key] ?? 0) ? RECENT : OTHERS;
     };
-    /** Where a group's projects sit among the headings. */
-    const placeIn = (id: string) => (groups.findIndex((one) => one.id === id) + 1) * 2 + 1;
+    /** Where a group's projects sit among the headings. Recent sits at the root (before Others). */
+    const placeIn = (id: string) =>
+      id === RECENT ? 1 : (groups.findIndex((one) => one.id === id) + 1) * 2 + 1;
     return { groups, groupOf, placeIn, usedAt };
   }
   type Grouping = ReturnType<typeof grouping>;
@@ -405,7 +404,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     if (!column.hasAttribute(FLAT)) column.setAttribute(FLAT, "");
     const group = groupOf("", loose);
     order(loose, placeIn(group));
-    hide(loose, snapshot.collapsed.includes(group));
+    hide(loose, group !== RECENT && snapshot.collapsed.includes(group));
     const open = loose.querySelector(`[data-testid^="${WORKSPACE_ROW}"]`) !== null;
     if (loose.hasAttribute(CLOSED) === open) loose.toggleAttribute(CLOSED, !open);
     tint(loose, open ? NEUTRAL : null);
@@ -428,7 +427,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
       column = block.parentElement;
       const own = groupOf(key, block);
       order(block, placeIn(own));
-      hide(block, collapsed.includes(own));
+      hide(block, own !== RECENT && collapsed.includes(own));
       const icon = row.querySelector(PROJECT_ICON);
       const open = block.querySelector(`[data-testid^="${WORKSPACE_ROW}"]`) !== null;
       if (block.hasAttribute(CLOSED) === open) block.toggleAttribute(CLOSED, !open);

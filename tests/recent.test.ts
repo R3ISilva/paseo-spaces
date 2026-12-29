@@ -43,17 +43,19 @@ test("Recent: a running agent counts however long ago it was written to", async 
   assert.deepEqual([...found.projects.keys()], ["api"]);
 });
 
-test("Recent: the sidebar groups into Recent and Others, and back into Spaces", async () => {
+test("Recent: recent projects stay at the root above Others, and switch back to Spaces", async () => {
   const { document } = parseHTML(`<html><head></head><body>
 <div data-testid="sidebar-project-workspace-list-scroll">
 <div role="group" id="web"><div data-testid="sidebar-project-row-web">Web</div></div>
 <div role="group" id="api"><div data-testid="sidebar-project-row-api">API</div></div>
 </div></body></html>`);
   const view = memoryOf();
+  const folds = memoryOf('["recent"]');
   const store = createStore({
     rpc: fakeSettings({}).rpc,
     lookup: () => fakeHost(projects, [], 200, [agent("w2", "p2", 1)]),
     view,
+    folds,
     now: () => NOW,
   });
   await store.reload();
@@ -63,14 +65,20 @@ test("Recent: the sidebar groups into Recent and Others, and back into Spaces", 
   });
   const headings = () =>
     [...document.querySelectorAll('[data-spaces-owned="space"]')].map((h) => h.textContent);
-  const orderOf = (id: string) =>
-    Number(document.querySelector(`#${id}`)!.getAttribute("data-spaces-order"));
+  const orderOf = (selector: string) =>
+    Number(document.querySelector(selector)!.getAttribute("data-spaces-order"));
 
   await store.setRecentView(true);
   await settle();
   assert.equal(view.value, "on");
-  assert.deepEqual(headings(), ["Recent⌄", "Others⌄"]);
-  assert.ok(orderOf("api") < orderOf("web"));
+  assert.deepEqual(headings(), ["Others⌄"]);
+  assert.ok(orderOf("#api") < orderOf('[data-spaces-owned="space"]'));
+  assert.ok(orderOf('[data-spaces-owned="space"]') < orderOf("#web"));
+  assert.equal(
+    document.querySelector("#api")!.hasAttribute("data-spaces-hidden"),
+    false,
+    "a stale recent fold does not hide root projects",
+  );
 
   store.toggleGroup("others");
   await settle();
@@ -107,11 +115,11 @@ test("Recent: a suspended project stays in Others until it is used again", async
   const unmount = mountSidebar(document as unknown as Document, store, {
     observe: () => ({ disconnect() {} }),
   });
-  const button = () => document.querySelector('[data-spaces-owned="suspend"]') as HTMLElement | null;
-  const orderOf = () =>
-    Number(document.querySelector("#web")!.getAttribute("data-spaces-order"));
-  const RECENT_PLACE = 3;
-  const OTHERS_PLACE = 5;
+  const button = () =>
+    document.querySelector('[data-spaces-owned="suspend"]') as HTMLElement | null;
+  const orderOf = () => Number(document.querySelector("#web")!.getAttribute("data-spaces-order"));
+  const RECENT_PLACE = 1;
+  const OTHERS_PLACE = 3;
   await settle();
   assert.equal(orderOf(), RECENT_PLACE);
   assert.equal(button()!.parentElement!.id, "actions");
