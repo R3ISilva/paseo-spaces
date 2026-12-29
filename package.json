@@ -1,5 +1,5 @@
 {
-  "name": "paseo-spaces",
+  "name": "paseo-project-groups",
   "private": true,
   "version": "0.0.0",
   "files": [
@@ -35,6 +35,6 @@
     "typescript": "^5.9.3",
     "zod": "^4.4.3"
   },
-  "description": "Group Paseo's sidebar projects into Spaces and switch between them from a dropdown or the keyboard.",
+  "description": "Collapsible, icon-colored project groups for Paseo's sidebar.",
   "license": "MIT"
 }

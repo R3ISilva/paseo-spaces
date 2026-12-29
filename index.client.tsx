@@ -19,23 +19,24 @@ const desktopMac = desktop && /Mac/.test(agent);
 // apps, Alt in a browser.
 const jump: JumpModifier = desktopMac ? "meta" : desktop ? "ctrl" : "alt";
 
-// The current Space is per client, so it lives in this client's storage when there is any.
-const memory: Memory | undefined =
+// The current Space and the folded ones are per client, so they live in this client's storage
+// when there is any.
+const remember = (key: string): Memory | undefined =>
   typeof localStorage === "undefined"
     ? undefined
     : {
         read: () => {
           try {
-            return localStorage.getItem("paseo-spaces:current");
+            return localStorage.getItem(key);
           } catch {
             return null;
           }
         },
-        write: (id) => {
+        write: (value) => {
           try {
-            localStorage.setItem("paseo-spaces:current", id);
+            localStorage.setItem(key, value);
           } catch {
-            /* Storage full or blocked: the Space is just not remembered. */
+            /* Storage full or blocked: it is just not remembered. */
           }
         },
       };
@@ -67,7 +68,8 @@ export default function contribute(client: PluginClientContext) {
   const store = createStore({
     rpc: client.rpc.bind(client),
     lookup: (serverId) => getPaseoClient(serverId) as HostApi,
-    memory,
+    memory: remember("paseo-spaces:current"),
+    folds: remember("paseo-spaces:collapsed"),
     // New projects join the current Space of the window in use. Phones do not hide projects,
     // so their current Space says nothing about where someone is working.
     placeNew: web ? () => document.hasFocus() : undefined,

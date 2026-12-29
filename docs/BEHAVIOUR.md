@@ -1,4 +1,4 @@
-# Spaces: behaviour
+# Project Groups: behaviour
 
 What the plugin does, written before the code and kept in step with it. Tests cite these
 sections.
@@ -82,14 +82,17 @@ sections.
 
 ## Sidebar (desktop app and web)
 
-- Project groups whose project belongs to another Space are hidden. Switching slides the project
-  list in from the side of travel, unless reduced motion is on.
-- The project section heading shows the current Space's name, restored when the plugin stops.
-- Pinned workspace rows follow their project's Space. Each pinned row is keyed
-  `serverId:workspaceId`; its project is looked up on its own host. A row whose project is not
-  known yet (host offline, still loading) stays visible.
-- When every pinned row belongs to another Space, the Pinned section hides, unless rows are
-  paged behind "Show more".
+- Each Space is a heading with its projects under it. Pressing a heading folds them away or
+  opens them; which are folded is remembered per client. Opening one, switching to it, or
+  opening one of its workspaces makes it the current Space, which new projects join.
+- An open project's block is tinted with the most common colour of its icon: the square behind its
+  letter, or the pixels of its image, where a real colour counts over black, white and grey. A
+  closed project is a plain compact row.
+- Headings are small capitals with a line beside them. Project names are slightly larger and
+  brighter than workspace names, which are indented and dimmed until selected. The bright colour
+  is taken from a workspace's name and remembered for a start with every project closed.
+- A project dragged and let go under another Space's heading moves to that Space. The heading
+  it would move to is highlighted. Escape calls the drag off.
 - Each project's menu gains a "Move to space" section listing every Space, the current one
   checked. Choosing one saves and closes the menu; a failed save keeps it open with the error.
 - **Workspace numbers.** Paseo's "jump to workspace" shortcut (⌘ with 1 to 9 on the Mac app, Ctrl

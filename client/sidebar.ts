@@ -1,21 +1,42 @@
-// Desktop and web sidebar: hides other Spaces' projects, numbers the workspaces left for
-// Paseo's jump shortcut, and adds the "Move to space" menu section. Paseo has no API for these, so they work on the sidebar's own elements, found by
+// Desktop and web sidebar: groups the projects under a heading for each Space, which folds them
+// away; tints each project's block with its icon's colour; numbers the workspaces on show for Paseo's jump shortcut; and adds the "Move to space"
+// menu section. Paseo has no API for these, so they work on the sidebar's own elements, found by
 // the test IDs Paseo gives them. Everything added is removed again when the plugin stops.
 import { spaceFor } from "../shared/layout";
-import { parseWorkspaceKey } from "./hosts";
+import { iconColors } from "./color";
 import type { Snapshot, Store } from "./store";
 
 const HIDDEN = "data-spaces-hidden";
 /** On Paseo's own number badge, and on what our badge covers, while we number the rows. */
 const COVERED = "data-spaces-covered";
 const OWNED = "data-spaces-owned";
+/** On a project block, where its Space puts it in the list. */
+const ORDER = "data-spaces-order";
+/** On the heading a dragged project would move to. */
+const DROP = "data-spaces-drop";
+/** On a closed project's block, drawn as a plain compact row. */
+const CLOSED = "data-spaces-closed";
+/** On a project block, tinted with its icon's colour. */
+const TINT = "data-spaces-tint";
+const TINT_COLOR = "--spaces-tint";
+/** Paseo's brightest text colour, taken from a workspace's name, for the project names. */
+const TITLE_COLOR = "--spaces-title";
+/** Where that colour is kept, for a start with every project closed and so no name to take it from. */
+const TITLE_MEMORY = "spaces:title-color";
+/** On the list once that colour is known. */
+const TITLED = "data-spaces-titled";
+/** A closed project with work going on has its icon under the second of these IDs. */
+const ICON_IDS = ["project-icon-only", "project-status-indicator-"];
+const PROJECT_ICON = ICON_IDS.map((id) => `[data-testid^="${id}"]`).join(",");
+/** How far the pointer travels before a press on a project is a drag. */
+const DRAG_PX = 8;
 const PROJECT_ROW = "sidebar-project-row-";
 const WORKSPACE_ROW = "sidebar-workspace-row-";
 const MENU_MARKER = "sidebar-project-menu-open-settings-";
 const PROJECT_LIST = '[data-testid="sidebar-project-workspace-list-scroll"]';
-const PINNED_SECTION = '[data-testid="sidebar-pinned-section"]';
-const PINNED_MORE = '[data-testid="sidebar-pinned-show-more"]';
-const HEADING_MARKER = '[data-testid="sidebar-display-preferences-menu"]';
+const SECTION_HEADER = '[data-testid="sidebar-workspaces-section-header"]';
+const SECTION_TITLE = '[data-testid="sidebar-workspaces-section-header-title"]';
+const LIST_END = '[data-testid="sidebar-toast-clearance"]';
 
 const CSS = `
 [${HIDDEN}]{display:none!important}
@@ -28,6 +49,23 @@ const CSS = `
 [${OWNED}="move"] button>span:first-child{flex:0 0 14px;text-align:center}
 [${OWNED}="move"] button>span:last-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [${OWNED}="move"] [role=alert]{padding:2px 8px 2px 38px;font-size:12px;color:#e5484d}
+[${OWNED}="space"]{display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;margin:18px 0 4px;padding:4px 9px;text-transform:uppercase;letter-spacing:.07em;border:0;border-radius:6px;background:none;color:inherit;text-align:left;cursor:pointer}
+[${OWNED}="space"]{font-size:11.5px!important;font-weight:400!important}
+[${OWNED}="space"]::after{content:"";flex:1;height:1px;margin-left:4px;background:rgba(128,128,128,.3)}
+[${TITLED}] [${OWNED}="space"]{color:color-mix(in srgb,var(${TITLE_COLOR}) 85%,transparent)!important}
+[${CLOSED}][role="group"],[${CLOSED}] [role="group"]{padding-bottom:0!important}
+[${TINT}][role="group"],[${TINT}] [role="group"]{padding-bottom:6px!important}
+[${OWNED}="space"]:hover{background:rgba(128,128,128,.14)}
+[${OWNED}="space"][${DROP}]{background:rgba(128,128,128,.25);box-shadow:inset 0 0 0 1px rgba(128,128,128,.6)}
+[${OWNED}="space"]>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[${TITLED}] [${ORDER}] [data-testid^="${PROJECT_ROW}"] [data-testid]:is(${PROJECT_ICON})+* [dir="auto"]{color:var(${TITLE_COLOR})!important;font-weight:500!important;font-size:14.5px!important}
+[${ORDER}] [data-testid^="sidebar-workspace-title-"]{opacity:.65}
+[${ORDER}] [data-testid^="sidebar-workspace-list-"]{padding-left:12px}
+[${ORDER}] [aria-selected="true"] [data-testid^="sidebar-workspace-title-"]{opacity:1}
+[${TINT}]{--spaces-shade:color-mix(in srgb,var(${TINT_COLOR}) 80%,black);border-radius:8px;margin:2px 0 4px;background:color-mix(in srgb,var(--spaces-shade) 8%,transparent)}
+[${TINT}] [data-testid^="${PROJECT_ROW}"]{border-radius:8px;background:transparent!important}
+[${TINT}] [data-testid^="${PROJECT_ROW}"]:hover{background:color-mix(in srgb,var(--spaces-shade) 20%,transparent)!important}
+[${TINT}] [data-testid^="${WORKSPACE_ROW}"][aria-selected="true"]{background:color-mix(in srgb,var(--spaces-shade) 20%,transparent)!important}
 `;
 
 // The address Paseo gives an open workspace.
@@ -119,9 +157,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
 
   const hidden = new Set<Element>();
   const sections = new Set<Element>();
-  let heading: { text: Text; original: string } | null = null;
   let failedMove: string | null = null;
-  let shown: string | null = null;
   const pathNow = options.path ?? (() => doc.defaultView?.location?.pathname ?? "");
   const placeOf = (path: string) => {
     const workspace = workspaceAt(path);
@@ -145,59 +181,203 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     hidden.clear();
   }
 
-  function filterProjects({ layout, current }: Snapshot) {
+  // Every Space is a heading with its projects under it. Paseo draws the projects as one column,
+  // so they are put in order with CSS and none of its own elements move.
+  const headings = new Map<string, HTMLElement>();
+  const ordered = new Set<HTMLElement>();
+
+  function heading(id: string) {
+    let button = headings.get(id);
+    if (button) return button;
+    button = doc.createElement("button");
+    (button as HTMLButtonElement).type = "button";
+    button.setAttribute(OWNED, "space");
+    button.append(doc.createElement("span"), doc.createElement("span"));
+    button.children[1].setAttribute("aria-hidden", "true");
+    button.addEventListener("click", () => {
+      // With Paseo's own section folded, a press opens it and this Space.
+      const section = doc.querySelector(SECTION_HEADER) as HTMLElement | null;
+      if (section?.getAttribute("aria-expanded") !== "false") return store.toggle(id);
+      store.select(id);
+      section.click();
+    });
+    headings.set(id, button);
+    return button;
+  }
+
+  const colorOf = iconColors(doc, () => schedule());
+  function tint(block: HTMLElement, color: string | null) {
+    if (!color) {
+      block.removeAttribute(TINT);
+      block.style.removeProperty(TINT_COLOR);
+      return;
+    }
+    if (!block.hasAttribute(TINT)) block.setAttribute(TINT, "");
+    if (block.style.getPropertyValue(TINT_COLOR) !== color)
+      block.style.setProperty(TINT_COLOR, color);
+  }
+
+  function order(element: HTMLElement, value: number) {
+    if (element.getAttribute(ORDER) !== String(value)) element.setAttribute(ORDER, String(value));
+    if (element.style.order !== String(value)) element.style.order = String(value);
+    ordered.add(element);
+  }
+  function clearGroups() {
+    for (const element of ordered) {
+      element.style.order = "";
+      element.removeAttribute(ORDER);
+      tint(element, null);
+      element.removeAttribute(CLOSED);
+    }
+    ordered.clear();
+    for (const button of headings.values()) button.remove();
+    headings.clear();
+    const root = (doc.querySelector(PROJECT_LIST) ?? doc.body) as HTMLElement;
+    root.style.removeProperty(TITLE_COLOR);
+    root.removeAttribute(TITLED);
+    revealAll();
+  }
+
+  // Storage can be missing or refuse: the names then stay muted until a project is opened.
+  function recall(): string | null {
+    try {
+      return doc.defaultView?.localStorage?.getItem(TITLE_MEMORY) ?? null;
+    } catch {
+      return null;
+    }
+  }
+  function remember(color: string) {
+    try {
+      if (recall() !== color) doc.defaultView?.localStorage?.setItem(TITLE_MEMORY, color);
+    } catch {
+      /* Not allowed: see recall. */
+    }
+  }
+
+  function groupProjects({ layout, collapsed }: Snapshot) {
+    const list = doc.querySelector(PROJECT_LIST) ?? doc.body;
     const keys: string[] = [];
+    let column: Element | null = null;
     for (const row of doc.querySelectorAll(`[data-testid^="${PROJECT_ROW}"]`)) {
       const key = keyOf(row, PROJECT_ROW);
       keys.push(key);
       const group = row.closest('[role="group"]') ?? row;
-      hide(group, spaceFor(layout, key) !== current);
+      // Paseo wraps each block, to drag it: the wrapper is what sits in the column.
+      const wrapper = group.parentElement!;
+      const block = (wrapper.children.length === 1 ? wrapper : group) as HTMLElement;
+      column = block.parentElement;
+      const space = spaceFor(layout, key);
+      order(block, (layout.spaces.findIndex((one) => one.id === space) + 1) * 2 + 1);
+      hide(block, collapsed.includes(space));
+      const icon = row.querySelector(PROJECT_ICON);
+      const open = block.querySelector(`[data-testid^="${WORKSPACE_ROW}"]`) !== null;
+      if (block.hasAttribute(CLOSED) === open) block.toggleAttribute(CLOSED, !open);
+      tint(block, open && icon ? colorOf(icon) : null);
     }
+    // Project names are titles: give them the colour of the text, not Paseo's muted one.
+    const name = list.querySelector('[data-testid^="sidebar-workspace-title-"]');
+    const seen = name && doc.defaultView?.getComputedStyle?.(name)?.color;
+    const text = seen || recall();
+    if (seen) remember(seen);
+    const root = list as HTMLElement;
+    if (text && root.style.getPropertyValue(TITLE_COLOR) !== text)
+      root.style.setProperty(TITLE_COLOR, text);
+    if (text && !root.hasAttribute(TITLED)) root.setAttribute(TITLED, "");
     // A row the store has not heard of may be a project just created, for the current Space.
     void store.notice(keys);
-  }
 
-  function filterPinned({ layout, current, placements }: Snapshot) {
-    const section = doc.querySelector(PINNED_SECTION);
-    if (!section) return;
-    const rows = [...section.querySelectorAll(`[data-testid^="${WORKSPACE_ROW}"]`)];
-    const hosts = new Set<string>();
-    let visible = 0;
-    for (const row of rows) {
-      const key = keyOf(row, WORKSPACE_ROW);
-      const workspace = parseWorkspaceKey(key);
-      if (workspace) hosts.add(workspace.serverId);
-      const project = placements[key];
-      const away = project !== undefined && spaceFor(layout, project) !== current;
-      hide(row, away);
-      if (!away) visible++;
-    }
-    store.track(hosts);
-    // Rows paged behind "Show more" may belong here, so keep the section while they exist.
-    hide(section, rows.length > 0 && visible === 0 && !section.querySelector(PINNED_MORE));
-  }
-
-  function showHeading({ layout, current }: Snapshot) {
-    const marker = doc.querySelector(HEADING_MARKER);
-    if (heading && !heading.text.isConnected) heading = null;
-    if (!heading && marker) {
-      // The heading is the nearest text beside the display preferences button.
-      for (let row = marker.parentElement; row && row !== doc.body; row = row.parentElement) {
-        const leaf = textLeaf(row, marker);
-        if (leaf?.firstChild?.nodeType === 3) {
-          const text = leaf.firstChild as Text;
-          heading = { text, original: text.data };
-          break;
-        }
+    // Without project rows the headings belong only to a folded section, not to other views.
+    const section = doc.querySelector(SECTION_HEADER);
+    const folded = section?.getAttribute("aria-expanded") === "false";
+    const end = list.querySelector(LIST_END);
+    const parent = column ?? (folded ? (end?.parentElement ?? list) : null);
+    if (!parent) return clearGroups();
+    // Look like Paseo's own section heading, in whichever theme is on.
+    const title = doc.querySelector(SECTION_TITLE);
+    const look = title && doc.defaultView?.getComputedStyle?.(textLeaf(title, doc.head) ?? title);
+    for (const [id, button] of headings)
+      if (!layout.spaces.some((space) => space.id === id)) {
+        button.remove();
+        headings.delete(id);
       }
+    layout.spaces.forEach((space, index) => {
+      const button = heading(space.id);
+      if (button.parentElement !== parent)
+        parent.insertBefore(button, parent === end?.parentElement ? end : null);
+      order(button, (index + 1) * 2);
+      if (look && (button.style.color !== look.color || button.style.font !== look.font))
+        Object.assign(button.style, { color: look.color, font: look.font });
+      const open = !folded && !collapsed.includes(space.id);
+      const [name, chevron] = button.children;
+      if (name.textContent !== space.name) name.textContent = space.name;
+      if (chevron.textContent !== (open ? "⌄" : "›")) chevron.textContent = open ? "⌄" : "›";
+      if (button.getAttribute("aria-expanded") !== String(open))
+        button.setAttribute("aria-expanded", String(open));
+    });
+  }
+
+  // Paseo drags project blocks to reorder them. Where one is let go also says which Space it
+  // is for: the one whose heading is last above the pointer. The headings stay put while Paseo
+  // shuffles the blocks, so they are what is measured.
+  let drag: { key: string; x: number; y: number; moved: boolean } | null = null;
+
+  function spaceAt({ clientX, clientY }: PointerEvent): string | null {
+    const { layout } = store.getSnapshot();
+    let found: string | null = null;
+    for (const space of layout.spaces) {
+      const box = headings.get(space.id)?.getBoundingClientRect();
+      if (!box || clientX < box.left || clientX > box.right) return null;
+      if (found === null || clientY >= box.top) found = space.id;
     }
-    const name = layout.spaces.find((space) => space.id === current)?.name;
-    if (heading && name && heading.text.data !== name) heading.text.data = name;
+    return found;
   }
-  function restoreHeading() {
-    if (heading?.text.isConnected) heading.text.data = heading.original;
-    heading = null;
+  function markDrop(id: string | null) {
+    for (const [space, button] of headings) {
+      if (space !== id) button.removeAttribute(DROP);
+      else if (!button.hasAttribute(DROP)) button.setAttribute(DROP, "");
+    }
   }
+  /** The Space the drag would move its project to, if that is not where it is. */
+  function destination(event: PointerEvent) {
+    if (!drag?.moved) return null;
+    const id = spaceAt(event);
+    return id === spaceFor(store.getSnapshot().layout, drag.key) ? null : id;
+  }
+  function endDrag() {
+    drag = null;
+    markDrop(null);
+  }
+  const dragEvents = {
+    pointerdown(event: PointerEvent) {
+      endDrag();
+      const row = (event.target as Element | null)?.closest?.(`[data-testid^="${PROJECT_ROW}"]`);
+      if (row && !event.button)
+        drag = {
+          key: keyOf(row, PROJECT_ROW),
+          x: event.clientX,
+          y: event.clientY,
+          moved: false,
+        };
+    },
+    pointermove(event: PointerEvent) {
+      if (!drag) return;
+      drag.moved ||= Math.hypot(event.clientX - drag.x, event.clientY - drag.y) >= DRAG_PX;
+      markDrop(destination(event));
+    },
+    pointerup(event: PointerEvent) {
+      const target = destination(event);
+      const key = drag?.key;
+      endDrag();
+      if (target && key) void store.assign(key, target);
+    },
+    pointercancel: endDrag,
+    // Escape calls Paseo's drag off.
+    keydown(event: KeyboardEvent) {
+      if (event.key === "Escape") endDrag();
+    },
+  };
+  for (const [type, listener] of Object.entries(dragEvents))
+    doc.addEventListener(type, listener as EventListener, true);
 
   // Paseo's menus close on Escape and hand focus back themselves.
   function closeMenu(menu: Element) {
@@ -266,31 +446,12 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     for (const section of sections) if (!section.isConnected) sections.delete(section);
   }
 
-  // Switching slides the project list in from the side of travel.
-  function slide({ layout, current }: Snapshot) {
-    const previous = shown;
-    shown = current;
-    if (previous === null || previous === current) return;
-    const list = doc.querySelector(PROJECT_LIST) as HTMLElement | null;
-    const reduce = doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (!list?.animate || reduce) return;
-    const ids = layout.spaces.map((space) => space.id);
-    const from = ids.indexOf(current) > ids.indexOf(previous) ? 24 : -24;
-    list.animate(
-      [
-        { transform: `translateX(${from}px)`, opacity: 0 },
-        { transform: "translateX(0)", opacity: 1 },
-      ],
-      { duration: 160, easing: "cubic-bezier(.2,.8,.2,1)" },
-    );
-  }
-
   // --- Workspace numbers -------------------------------------------------------------------
   // Paseo numbers the first nine workspaces of the whole sidebar, hidden ones included, so in
-  // a Space further down the numbers start late or never come. While rows are hidden we take
-  // the shortcut over: the digits count the rows this Space shows.
+  // grouped or folded Spaces the numbers would be out of order or missing. Then we take the
+  // shortcut over: the digits count the rows on show, top to bottom.
 
-  /** The workspace rows on show, top to bottom, when some are hidden; otherwise null. */
+  /** The workspace rows on show, top to bottom, when that is not Paseo's list; otherwise null. */
   function shownRows(): HTMLElement[] | null {
     if (store.getSnapshot().status !== "ready") return null;
     const all = doc.querySelectorAll(`[data-testid^="${WORKSPACE_ROW}"]`);
@@ -302,7 +463,10 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
       seen.add(key);
       rows.push(row as HTMLElement);
     }
-    return rows.length < all.length ? rows : null;
+    const place = (row: Element) => Number(row.closest(`[${ORDER}]`)?.getAttribute(ORDER) ?? 0);
+    const sorted = [...rows].sort((a, b) => place(a) - place(b));
+    const moved = sorted.some((row, index) => row !== rows[index]);
+    return moved || rows.length < all.length ? sorted : null;
   }
 
   /** The digit of a jump key press that is ours to answer, or 0. */
@@ -472,17 +636,13 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     if (stopped) return;
     const snapshot = store.getSnapshot();
     if (snapshot.status !== "ready") {
-      revealAll();
-      restoreHeading();
+      clearGroups();
       clearNumbers();
       return;
     }
-    filterProjects(snapshot);
-    filterPinned(snapshot);
+    groupProjects(snapshot);
     numberRows();
-    showHeading(snapshot);
     decorateMenus(snapshot);
-    slide(snapshot);
     follow();
   }
   function schedule() {
@@ -506,9 +666,10 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     stopped = true;
     observer.disconnect();
     unsubscribe();
+    for (const [type, listener] of Object.entries(dragEvents))
+      doc.removeEventListener(type, listener as EventListener, true);
     unclaim();
-    revealAll();
-    restoreHeading();
+    clearGroups();
     clearNumbers();
     for (const section of sections) section.remove();
     sections.clear();

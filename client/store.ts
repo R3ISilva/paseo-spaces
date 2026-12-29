@@ -23,8 +23,10 @@ export interface Snapshot {
   error: string | null;
   saving: boolean;
   layout: Layout;
-  /** This client's current Space. */
+  /** This client's current Space: the one last used, which new projects join. */
   current: string;
+  /** The Spaces folded shut in this client's sidebar. */
+  collapsed: readonly string[];
   /** `serverId:workspaceId` → project view key, for workspaces on tracked hosts. */
   placements: Readonly<Record<string, string>>;
 }
@@ -39,6 +41,8 @@ export interface StoreOptions {
   rpc: PluginClientContext["rpc"];
   lookup?: HostLookup;
   memory?: Memory;
+  /** Where the folded Spaces are remembered, as a JSON list of ids. */
+  folds?: Memory;
   /**
    * Whether this client may put new projects in its current Space right now. Leave it out on
    * clients that never should; the client the person is using should answer true.
@@ -66,6 +70,7 @@ export function createStore({
   rpc,
   lookup,
   memory,
+  folds,
   placeNew,
   retryDelays = RETRY_DELAYS,
 }: StoreOptions) {
@@ -94,6 +99,7 @@ export function createStore({
     layout: defaultLayout(),
     current: memory?.read() ?? "s1",
     placements: {},
+    collapsed: readFolds(folds),
   };
 
   function set(patch: Partial<Snapshot>) {
@@ -297,8 +303,16 @@ export function createStore({
     return placing;
   }
 
+  function setFolds(collapsed: readonly string[]) {
+    folds?.write(JSON.stringify(collapsed));
+    set({ collapsed });
+  }
+
+  /** Make this the current Space, unfolding it. */
   function select(id: string) {
-    if (!hasSpace(snapshot.layout, id) || id === snapshot.current) return;
+    if (!hasSpace(snapshot.layout, id)) return;
+    if (snapshot.collapsed.includes(id)) setFolds(snapshot.collapsed.filter((one) => one !== id));
+    if (id === snapshot.current) return;
     memory?.write(id);
     set({ current: id });
   }
@@ -320,6 +334,11 @@ export function createStore({
       else connect();
     },
     select,
+    /** Fold this Space shut, or open it and make it current. */
+    toggle(id: string) {
+      if (snapshot.collapsed.includes(id)) select(id);
+      else if (hasSpace(snapshot.layout, id)) setFolds([...snapshot.collapsed, id]);
+    },
     step(delta: number) {
       select(stepFrom(snapshot.layout, snapshot.current, delta));
     },
@@ -411,6 +430,15 @@ export function createStore({
       };
     },
   };
+}
+
+function readFolds(folds: Memory | undefined): string[] {
+  try {
+    const value: unknown = JSON.parse(folds?.read() ?? "[]");
+    return Array.isArray(value) ? value.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 function message(error: unknown, fallback: string) {

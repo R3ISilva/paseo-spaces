@@ -1,12 +1,11 @@
 {
   "id": "spaces",
-  "name": "Spaces",
-  "description": "Group sidebar projects into Spaces and switch between them from a dropdown, the keyboard or the command center.",
+  "name": "Project Groups",
+  "description": "Group sidebar projects into collapsible groups colored by their icons, and drag projects between them.",
   "icon": "assets/icon.png",
   "media": [
-    "assets/switcher.png",
+    "assets/sidebar.png",
     "assets/move-to-space.png",
-    "assets/clients.png",
     "assets/manage.png",
     "assets/command-center.png"
   ],

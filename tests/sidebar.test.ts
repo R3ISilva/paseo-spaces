@@ -3,7 +3,7 @@ import test from "node:test";
 import { parseHTML } from "linkedom";
 import { mountSidebar } from "../client/sidebar";
 import { createStore } from "../client/store";
-import { fakeHost, fakeSettings, project, settle } from "./helpers";
+import { fakeHost, fakeSettings, memoryOf, project, readyStore, settle } from "./helpers";
 
 // Shaped like Paseo's sidebar: the same test IDs, project blocks as role="group".
 const page = ({ pinned = "", more = "" } = {}) => `<html><head></head><body><aside>
@@ -16,8 +16,6 @@ const page = ({ pinned = "", more = "" } = {}) => `<html><head></head><body><asi
 </div></aside><main>Chat</main>
 <div role="menu" id="menu"><div data-testid="sidebar-project-menu-open-settings-remote:github.com/acme/web">Open settings</div></div>
 </body></html>`;
-const pin = (id: string, key: string) =>
-  `<div data-testid="sidebar-workspace-row-${key}" id="${id}">${id}</div>`;
 
 const layout = {
   spaces: [
@@ -52,75 +50,126 @@ async function setup(html = page(), values: unknown = layout) {
   return { document, window, store, settings, unmount, $, isHidden, rerender: () => changed() };
 }
 
-test("Sidebar: other Spaces' project groups are hidden, and switching shows them", async () => {
-  const { store, isHidden, unmount } = await setup();
-  assert.equal(isHidden("#web"), true);
-  assert.equal(isHidden("#api"), false);
-  store.select("s2");
-  await settle();
-  assert.equal(isHidden("#web"), false);
-  assert.equal(isHidden("#api"), true);
-  unmount();
-});
-
-test("Sidebar: rows Paseo re-renders are filtered again", async () => {
-  const { $, isHidden, rerender, unmount } = await setup();
-  $("#web").removeAttribute("data-spaces-hidden");
-  rerender();
-  await settle();
-  assert.equal(isHidden("#web"), true);
-  unmount();
-});
-
-test("Sidebar: the heading shows the current Space and comes back when stopped", async () => {
-  const { $, store, unmount } = await setup();
-  const heading = $("#section-header span");
-  assert.equal(heading.textContent, "Main");
-  store.select("s2");
-  await settle();
-  assert.equal(heading.textContent, "Clients");
-  unmount();
-  assert.equal(heading.textContent, "Workspaces");
-});
-
-test("Sidebar: pinned rows follow their project's Space on any host", async () => {
-  const html = page({ pinned: pin("team", "srv_mini:w_team") + pin("api", "srv_mini:w_api") });
-  const { store, isHidden, unmount } = await setup(html);
-  await settle();
-  assert.equal(isHidden("#team"), true, "Acme web lives in Clients");
-  assert.equal(isHidden("#api"), false);
-  assert.equal(isHidden("#pinned"), false);
-  store.select("s2");
-  await settle();
-  assert.equal(isHidden("#team"), false);
-  unmount();
-});
-
-test("Sidebar: an empty Pinned section hides, unless rows are paged behind Show more", async () => {
-  const only = await setup(page({ pinned: pin("team", "srv_mini:w_team") }));
-  await settle();
-  assert.equal(only.isHidden("#pinned"), true);
-  only.store.select("s2");
-  await settle();
-  assert.equal(only.isHidden("#pinned"), false);
-  only.unmount();
-
-  const paged = await setup(
-    page({
-      pinned: pin("team", "srv_mini:w_team"),
-      more: '<div data-testid="sidebar-pinned-show-more">Show more</div>',
-    }),
+const headings = (document: Document) =>
+  [...document.querySelectorAll('[data-spaces-owned="space"]')].map(
+    (button) => `${button.textContent} ${button.getAttribute("aria-expanded")}`,
   );
-  await settle();
-  assert.equal(paged.isHidden("#pinned"), false);
-  paged.unmount();
+const orderOf = (element: Element) => Number(element.getAttribute("data-spaces-order"));
+
+test("Sidebar: each Space is a heading with its projects under it", async () => {
+  const { $, document, isHidden, unmount } = await setup();
+  assert.deepEqual(headings(document as unknown as Document), ["Main⌄ true", "Clients⌄ true"]);
+  const [main, clients] = document.querySelectorAll('[data-spaces-owned="space"]');
+  const places = [main, $("#api"), clients, $("#web")].map(orderOf);
+  assert.deepEqual(
+    [...places].sort((a, b) => a - b),
+    places,
+  );
+  assert.equal(isHidden("#web"), false);
+  assert.equal(isHidden("#api"), false);
+  unmount();
 });
 
-test("Sidebar: a pinned row whose project is not known yet stays visible", async () => {
-  const { isHidden, unmount } = await setup(page({ pinned: pin("new", "srv_mini:w_brand_new") }));
+test("Sidebar: a heading folds its projects away and opens them again", async () => {
+  const { document, window, store, isHidden, unmount } = await setup();
+  const press = async (index: number) => {
+    document
+      .querySelectorAll('[data-spaces-owned="space"]')
+      [index].dispatchEvent(new window.Event("click", { bubbles: true }));
+    await settle();
+  };
+  await press(0);
+  assert.equal(isHidden("#api"), true);
+  assert.equal(isHidden("#web"), false);
+  assert.deepEqual(headings(document as unknown as Document), ["Main› false", "Clients⌄ true"]);
+  await press(1);
+  assert.equal(isHidden("#web"), true);
+  await press(1);
+  assert.equal(isHidden("#web"), false);
+  assert.equal(isHidden("#api"), true, "each folds on its own");
+  assert.equal(store.getSnapshot().current, "s2", "the one opened is current");
+  unmount();
+});
+
+test("Sidebar: what is marked hidden or covered is styled so", async () => {
+  const { $, unmount } = await setup();
+  const css = $('style[data-spaces-owned="style"]').textContent!;
+  assert.match(css, /\[data-spaces-hidden\]\{display:none!important\}/);
+  assert.match(css, /\[data-spaces-covered\]\{visibility:hidden!important\}/);
+  unmount();
+});
+
+test("Sidebar: a project dragged under another heading moves to that Space", async () => {
+  const { $, document, window, store, unmount } = await setup();
+  const [main, clients] = document.querySelectorAll('[data-spaces-owned="space"]');
+  for (const [button, top] of [
+    [main, 100],
+    [clients, 200],
+  ] as const)
+    Object.assign(button, {
+      getBoundingClientRect: () => ({ top, left: 0, right: 300 }),
+    });
+  const fire = (type: string, target: unknown, clientY: number, clientX = 50) => {
+    const event = new window.Event(type, { bubbles: true });
+    Object.assign(event, { clientX, clientY, button: 0 });
+    (target as EventTarget).dispatchEvent(event);
+  };
+  const api = $('#api [data-testid^="sidebar-project-row-"]');
+  const space = () => store.getSnapshot().layout.assignments["host:srv_mini:/dev/api"];
+  const drag = async (to: number, x?: number) => {
+    fire("pointerdown", api, 130);
+    fire("pointermove", document.body, to, x);
+    fire("pointerup", document.body, to, x);
+    await settle();
+  };
+
+  await drag(150);
+  assert.equal(space(), undefined, "let go in its own Space: nothing changes");
+  await drag(260, 900);
+  assert.equal(space(), undefined, "let go outside the sidebar: nothing changes");
+
+  fire("pointerdown", api, 130);
+  fire("pointermove", document.body, 260);
+  assert.equal(clients.hasAttribute("data-spaces-drop"), true);
+  fire("pointerup", document.body, 260);
   await settle();
-  assert.equal(isHidden("#new"), false);
-  assert.equal(isHidden("#pinned"), false);
+  assert.equal(space(), "s2");
+  assert.equal(clients.hasAttribute("data-spaces-drop"), false);
+  unmount();
+});
+
+test("Sidebar: folded Spaces are remembered", async () => {
+  const folds = memoryOf();
+  const { store } = await readyStore(layout, { folds });
+  store.toggle("s2");
+  assert.equal(folds.value, '["s2"]');
+  const again = await readyStore(layout, { folds });
+  assert.deepEqual(again.store.getSnapshot().collapsed, ["s2"]);
+  again.store.select("s2");
+  assert.equal(folds.value, "[]", "switching to a Space opens it");
+});
+
+test("Sidebar: with Paseo's section folded, a heading opens it and the Space", async () => {
+  const html = page()
+    .replace(/<div role="group".*<\/div>\n/g, "")
+    .replace(
+      'data-testid="sidebar-project-workspace-list-scroll">',
+      `data-testid="sidebar-project-workspace-list-scroll">
+<button data-testid="sidebar-workspaces-section-header" aria-expanded="false"></button>`,
+    );
+  const { $, document, window, store, unmount } = await setup(html);
+  assert.deepEqual(headings(document as unknown as Document), ["Main› false", "Clients› false"]);
+  let unfolded = 0;
+  $('[data-testid="sidebar-workspaces-section-header"]').addEventListener(
+    "click",
+    () => unfolded++,
+  );
+  document
+    .querySelectorAll('[data-spaces-owned="space"]')[1]
+    .dispatchEvent(new window.Event("click", { bubbles: true }));
+  await settle();
+  assert.equal(unfolded, 1);
+  assert.equal(store.getSnapshot().current, "s2");
   unmount();
 });
 
@@ -171,16 +220,18 @@ test("Sidebar: nothing is hidden while the layout cannot be loaded", async () =>
   });
   await settle();
   assert.equal(document.querySelector("[data-spaces-hidden]"), null);
-  assert.equal(document.querySelector("#section-header span")!.textContent, "Workspaces");
+  assert.equal(document.querySelector('[data-spaces-owned="space"]'), null);
   unmount();
 });
 
 test("Sidebar: stopping removes everything the plugin added", async () => {
-  const { document, unmount } = await setup(page({ pinned: pin("team", "srv_mini:w_team") }));
+  const { document, store, unmount } = await setup();
+  store.toggle("s2");
   await settle();
   unmount();
   assert.equal(document.querySelector("[data-spaces-hidden]"), null);
   assert.equal(document.querySelector("[data-spaces-owned]"), null);
+  assert.equal(document.querySelector("[data-spaces-order]"), null);
   assert.equal(document.querySelector("#menu")!.textContent, "Open settings");
 });
 
@@ -219,7 +270,10 @@ test("Sidebar: a project created in the sidebar shows up in the current Space", 
   for (let i = 0; i < 5; i++) await settle();
   assert.equal(store.getSnapshot().layout.assignments["host:srv_mini:/dev/new"], "s2");
   assert.equal(document.querySelector("#new")!.hasAttribute("data-spaces-hidden"), false);
-  assert.equal(document.querySelector("#api")!.hasAttribute("data-spaces-hidden"), true);
+  assert.equal(
+    document.querySelector("#new")!.getAttribute("data-spaces-order"),
+    document.querySelector("#web")!.getAttribute("data-spaces-order"),
+  );
   unmount();
 });
 
@@ -232,6 +286,7 @@ const workspaceRow = (key: string, number?: number) =>
   (number ? `<div class="theirs"><div class="badge"><div>${number}</div></div></div>` : "") +
   `</div></div>`;
 // Main holds ten workspaces, so Paseo numbers nine of them and none of Clients'.
+// Folding Main away leaves Clients' rows the only ones on show.
 const numbered = (held: boolean) => `<html><head></head><body><aside>
 <div data-testid="sidebar-project-workspace-list-scroll">
 <div role="group" id="api"><div data-testid="sidebar-project-row-host:srv_mini:/dev/api">API</div>
@@ -292,7 +347,7 @@ async function jumping(held = false, values: unknown = layout) {
 
 test("Sidebar: the jump digits count the workspaces of the current Space", async () => {
   const { store, pressed, paseo, press, unmount } = await jumping();
-  store.select("s2");
+  store.toggle("s1");
   await settle();
   assert.equal(press("Digit1"), true);
   assert.equal(press("Digit2"), true);
@@ -324,16 +379,23 @@ test("Sidebar: with nothing hidden the jump digits stay Paseo's", async () => {
   unmount();
 });
 
+test("Sidebar: the jump digits follow the grouped order", async () => {
+  // Paseo lists API first; with API in the second Space, Web shows above it.
+  const moved = { ...layout, assignments: { "host:srv_mini:/dev/api": "s2" } };
+  const { pressed, press, unmount } = await jumping(false, moved);
+  press("Digit1");
+  press("Digit3");
+  assert.deepEqual(pressed, ["w1", "a1"]);
+  unmount();
+});
+
 test("Sidebar: number badges count the current Space's rows while Paseo shows its own", async () => {
   const { document, store, badges, rerender, unmount } = await jumping(true);
-  // In Main, the tenth workspace has no number, as in Paseo.
-  assert.deepEqual(
-    badges(),
-    Array.from({ length: 9 }, (_, i) => `a${i + 1}=${i + 1}`),
-  );
-  assert.equal(document.querySelectorAll(".theirs[data-spaces-covered]").length, 9);
+  // Everything open and in Paseo's order: its own numbers are right.
+  assert.deepEqual(badges(), []);
+  assert.equal(document.querySelector("[data-spaces-covered]"), null);
 
-  store.select("s2");
+  store.toggle("s1");
   await settle();
   assert.deepEqual(badges(), ["w1=1", "w2=2"], "rows Paseo left unnumbered get numbers");
   assert.equal(
@@ -360,10 +422,69 @@ test("Sidebar: number badges count the current Space's rows while Paseo shows it
 });
 
 test("Sidebar: stopping takes the number badges down and uncovers Paseo's", async () => {
-  const { document, badges, unmount } = await jumping(true);
+  const moved = { ...layout, assignments: { "host:srv_mini:/dev/api": "s2" } };
+  const { document, badges, unmount } = await jumping(true, moved);
   assert.equal(badges().length, 9);
   unmount();
   assert.deepEqual(badges(), []);
   assert.equal(document.querySelector("[data-spaces-covered]"), null);
   assert.equal(document.querySelectorAll(".theirs").length, 9);
+});
+
+for (const id of ["project-icon-only", "project-status-indicator-running"])
+  test(`Sidebar: a project's block is tinted from ${id}`, async () => {
+    const icon = `<div data-testid="${id}"><div style="background-color: rgb(200, 80, 40)">A</div></div>`;
+    const html = page()
+      .replace("Acme web</div>", `${icon}Acme web</div>`)
+      .replace("fix-login", '<div data-testid="sidebar-workspace-row-srv:w_team">fix-login</div>');
+    const { $, window, rerender, unmount } = await setup(html);
+    Object.assign(window, {
+      getComputedStyle: (element: HTMLElement) => ({
+        backgroundColor: element.getAttribute("style")?.match(/rgb\([^)]*\)/)?.[0] ?? "transparent",
+      }),
+    });
+    rerender();
+    await settle();
+    assert.equal($("#web").hasAttribute("data-spaces-tint"), true);
+    assert.match($("#web").getAttribute("style")!, /--spaces-tint:\s*rgb\(200, 80, 40\)/);
+    assert.equal($("#api").hasAttribute("data-spaces-tint"), false, "no icon, no tint");
+    unmount();
+    assert.equal($("#web").hasAttribute("data-spaces-tint"), false);
+  });
+
+test("Sidebar: a closed project is a plain row, and is tinted once opened", async () => {
+  const icon = `<div data-testid="project-icon-only"><div style="background-color: rgb(200, 80, 40)">A</div></div>`;
+  const { $, window, document, rerender, unmount } = await setup(
+    page().replace("Acme web</div>", `${icon}Acme web</div>`),
+  );
+  Object.assign(window, {
+    getComputedStyle: () => ({ backgroundColor: "rgb(200, 80, 40)" }),
+  });
+  rerender();
+  await settle();
+  assert.equal($("#web").hasAttribute("data-spaces-closed"), true);
+  assert.equal($("#web").hasAttribute("data-spaces-tint"), false);
+  const row = document.createElement("div");
+  row.setAttribute("data-testid", "sidebar-workspace-row-srv:w_team");
+  $("#web").appendChild(row);
+  rerender();
+  await settle();
+  assert.equal($("#web").hasAttribute("data-spaces-closed"), false);
+  assert.equal($("#web").hasAttribute("data-spaces-tint"), true);
+  unmount();
+  assert.equal(document.querySelector("[data-spaces-closed]"), null);
+});
+
+test("Sidebar: project names stay bright when every project starts closed", async () => {
+  const { $, window, rerender, unmount } = await setup();
+  const list = '[data-testid="sidebar-project-workspace-list-scroll"]';
+  Object.assign(window, {
+    getComputedStyle: () => ({ color: "" }),
+    localStorage: { getItem: () => "rgb(250, 250, 250)", setItem: () => {} },
+  });
+  rerender();
+  await settle();
+  assert.match($(list).getAttribute("style")!, /--spaces-title:\s*rgb\(250, 250, 250\)/);
+  assert.equal($(list).hasAttribute("data-spaces-titled"), true);
+  unmount();
 });
