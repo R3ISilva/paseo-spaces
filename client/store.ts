@@ -24,10 +24,10 @@ export const RECENT_DAYS = 2;
 const RECENT_MS = RECENT_DAYS * 24 * 60 * 60 * 1000;
 
 export interface Recent {
-  /** Project view keys. */
-  projects: readonly string[];
-  /** `serverId:workspaceId`, for the workspaces with no project. */
-  workspaces: readonly string[];
+  /** Project view key → when one of its agents was last started or written to. */
+  projects: Readonly<Record<string, number>>;
+  /** The same by `serverId:workspaceId`, for the workspaces with no project. */
+  workspaces: Readonly<Record<string, number>>;
 }
 
 export interface Snapshot {
@@ -46,6 +46,11 @@ export interface Snapshot {
   recentView: boolean;
   /** What had an agent lately; null until the Recent view has been loaded. */
   recent: Recent | null;
+  /**
+   * Suspended projects: view key → how lately each had been used when it was suspended. Anything
+   * later than that brings it back to Recent.
+   */
+  suspended: Readonly<Record<string, number>>;
 }
 
 /** Where the current Space is remembered between sessions, if anywhere. */
@@ -62,6 +67,8 @@ export interface StoreOptions {
   folds?: Memory;
   /** Where it is remembered that this client shows the Recent view. */
   view?: Memory;
+  /** Where the suspended projects are remembered, as a JSON object. */
+  suspends?: Memory;
   now?: () => number;
   /**
    * Whether this client may put new projects in its current Space right now. Leave it out on
@@ -86,6 +93,16 @@ interface Arrival {
   viewKey: string;
 }
 
+function readSuspends(memory: Memory | undefined): Record<string, number> {
+  try {
+    const marks: unknown = JSON.parse(memory?.read() ?? "{}");
+    if (!marks || typeof marks !== "object") return {};
+    return Object.fromEntries(Object.entries(marks).filter(([, at]) => typeof at === "number"));
+  } catch {
+    return {};
+  }
+}
+
 export function createStore({
   rpc,
   lookup,
@@ -93,6 +110,7 @@ export function createStore({
   folds,
   placeNew,
   view,
+  suspends,
   now = Date.now,
   retryDelays = RETRY_DELAYS,
 }: StoreOptions) {
@@ -125,6 +143,7 @@ export function createStore({
     // On until switched off, where the choice can be remembered.
     recentView: view !== undefined && view.read() !== "off",
     recent: null,
+    suspended: readSuspends(suspends),
   };
 
   function set(patch: Partial<Snapshot>) {
@@ -276,6 +295,13 @@ export function createStore({
 
   // What each host had lately. A host that cannot be reached keeps what it had.
   const lately = new Map<string, Awaited<ReturnType<typeof listHostRecent>>>();
+  /** The latest use of each key across the hosts, in a stable order for comparing. */
+  function newest(maps: ReadonlyMap<string, number>[]) {
+    const all = new Map<string, number>();
+    for (const map of maps)
+      for (const [key, used] of map) all.set(key, Math.max(used, all.get(key) ?? 0));
+    return Object.fromEntries([...all].sort(([a], [b]) => a.localeCompare(b)));
+  }
   async function loadRecent() {
     if (!lookup || !snapshot.recentView || online.length === 0) return;
     await Promise.all(
@@ -291,8 +317,8 @@ export function createStore({
     if (lately.size === 0) return;
     const all = [...lately.values()];
     const recent: Recent = {
-      projects: [...new Set(all.flatMap((host) => [...host.projects]))].sort(),
-      workspaces: [...new Set(all.flatMap((host) => [...host.workspaces]))].sort(),
+      projects: newest(all.map((host) => host.projects)),
+      workspaces: newest(all.map((host) => host.workspaces)),
     };
     if (JSON.stringify(recent) !== JSON.stringify(snapshot.recent)) set({ recent });
   }
@@ -356,6 +382,12 @@ export function createStore({
     set({ collapsed });
   }
 
+  function setSuspend(key: string, used: number) {
+    const suspended = { ...snapshot.suspended, [key]: used };
+    suspends?.write(JSON.stringify(suspended));
+    set({ suspended });
+  }
+
   const unfold = (id: string) => {
     if (snapshot.collapsed.includes(id)) setFolds(snapshot.collapsed.filter((one) => one !== id));
   };
@@ -392,6 +424,17 @@ export function createStore({
       else if (hasSpace(snapshot.layout, id)) setFolds([...snapshot.collapsed, id]);
     },
     unfold,
+    /**
+     * Put a project in Others until it is used again. `used` is how lately it had been used, as
+     * the sidebar shows it.
+     */
+    async suspend(key: string, used: number) {
+      setSuspend(key, used);
+      // A message sent since the last refresh is not a reason to come back.
+      await loadRecent();
+      const latest = snapshot.recent?.projects[key] ?? 0;
+      if (latest > used) setSuspend(key, latest);
+    },
     /** Fold a group of the Recent view shut, or open it. */
     toggleGroup(id: typeof RECENT | typeof OTHERS) {
       if (snapshot.collapsed.includes(id)) unfold(id);
@@ -452,8 +495,11 @@ export function createStore({
       if (project === undefined || snapshot.status !== "ready") return null;
       if (snapshot.layout.assignments[project] !== undefined || listed.has(project))
         select(spaceFor(snapshot.layout, project));
-      if (snapshot.recentView)
-        unfold(snapshot.recent?.projects.includes(project) ? RECENT : OTHERS);
+      if (snapshot.recentView) {
+        const used = snapshot.recent?.projects[project];
+        const lately = used !== undefined && used > (snapshot.suspended[project] ?? 0);
+        unfold(lately ? RECENT : OTHERS);
+      }
       return project;
     },
     /** The hosts online now. One not listed before is listed straight away. */

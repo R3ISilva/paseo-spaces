@@ -71,6 +71,7 @@ export default function contribute(client: PluginClientContext) {
     memory: remember("paseo-spaces:current"),
     folds: remember("paseo-spaces:collapsed"),
     view: remember("paseo-spaces:recent"),
+    suspends: remember("paseo-spaces:suspended"),
     // New projects join the current Space of the window in use. Phones do not hide projects,
     // so their current Space says nothing about where someone is working.
     placeNew: web ? () => document.hasFocus() : undefined,

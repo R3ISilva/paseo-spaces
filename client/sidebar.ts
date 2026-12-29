@@ -34,6 +34,12 @@ const PROJECT_ICON = ICON_IDS.map((id) => `[data-testid^="${id}"]`).join(",");
 const DRAG_PX = 8;
 const PROJECT_ROW = "sidebar-project-row-";
 const WORKSPACE_ROW = "sidebar-workspace-row-";
+/** Paseo's "new workspace" button on a project row. */
+const NEW_WORKSPACE = "sidebar-project-new-worktree-";
+const SUSPEND_LABEL = "Suspend until there is new activity";
+/** Lucide's "pause". */
+const PAUSE =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg>';
 const MENU_MARKER = "sidebar-project-menu-open-settings-";
 const PROJECT_LIST = '[data-testid="sidebar-project-workspace-list-scroll"]';
 const SECTION_HEADER = '[data-testid="sidebar-workspaces-section-header"]';
@@ -65,6 +71,11 @@ const CSS = `
 [${OWNED}="menu"]{display:flex;align-items:center;justify-content:center;align-self:center;margin:0 6px 0 0;padding:4px;border:0;border-radius:6px;background:none;cursor:pointer}
 [${OWNED}="menu"]:hover{background:rgba(128,128,128,.14)}
 [${OWNED}="space"]:hover{background:rgba(128,128,128,.14)}
+[${OWNED}="suspend"]{display:flex;align-items:center;justify-content:center;margin:0;padding:3px;border:0;border-radius:6px;background:none;color:inherit;opacity:0;pointer-events:none;cursor:pointer}
+[data-testid^="${PROJECT_ROW}"]:hover [${OWNED}="suspend"],[${OWNED}="suspend"]:focus-visible{opacity:.6;pointer-events:auto}
+[data-testid^="${PROJECT_ROW}"] [${OWNED}="suspend"]:hover{opacity:1;background:rgba(128,128,128,.14)}
+@media (hover:none){[data-testid^="${PROJECT_ROW}"] [${OWNED}="suspend"]{opacity:.6;pointer-events:auto}}
+[${TITLED}] [${OWNED}="suspend"]{color:var(${TITLE_COLOR})}
 [${OWNED}="space"][${DROP}]{background:rgba(128,128,128,.25);box-shadow:inset 0 0 0 1px rgba(128,128,128,.6)}
 [${OWNED}="space"]>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [${TITLED}] [${ORDER}] [data-testid^="${PROJECT_ROW}"] [data-testid]:is(${PROJECT_ICON})+* [dir="auto"],[${TITLED}] [${ORDER}] ${NO_PROJECT_HEADER} [dir="auto"]{color:var(${TITLE_COLOR})!important;font-weight:400!important;font-size:14.5px!important}
@@ -249,7 +260,53 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     if (element.style.order !== String(value)) element.style.order = String(value);
     ordered.add(element);
   }
+  // A button before Paseo's "new workspace" one, on each project in Recent. Paseo only draws
+  // that one once the row has been hovered, which is also when ours is wanted.
+  const suspendButtons = new Map<Element, { button: HTMLElement; used: () => number }>();
+  function placeSuspend(row: Element, key: string, used: (() => number) | null) {
+    let entry = suspendButtons.get(row);
+    const create = used
+      ? [...row.querySelectorAll(`[data-testid^="${NEW_WORKSPACE}"]`)].find(
+          (one) => keyOf(one, NEW_WORKSPACE) === key,
+        )
+      : undefined;
+    // Paseo keeps a slot of its own around its button.
+    const slot = create?.parentElement;
+    if (!used || !slot?.parentElement) {
+      entry?.button.remove();
+      suspendButtons.delete(row);
+      return;
+    }
+    if (!entry) {
+      const button = doc.createElement("button");
+      button.setAttribute("type", "button");
+      button.setAttribute(OWNED, "suspend");
+      button.setAttribute("aria-label", SUSPEND_LABEL);
+      button.setAttribute("title", SUSPEND_LABEL);
+      button.innerHTML = PAUSE;
+      // The row folds, drags and opens its menu: keep the press to ourselves.
+      for (const type of ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup"])
+        button.addEventListener(type, (event) => event.stopPropagation());
+      const added = { button, used };
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        void store.suspend(keyOf(row, PROJECT_ROW), added.used());
+      });
+      suspendButtons.set(row, added);
+      entry = added;
+    }
+    entry.used = used;
+    if (entry.button.nextElementSibling !== slot)
+      slot.parentElement.insertBefore(entry.button, slot);
+  }
+  function clearSuspends() {
+    for (const { button } of suspendButtons.values()) button.remove();
+    suspendButtons.clear();
+  }
+
   function clearGroups() {
+    clearSuspends();
     for (const element of ordered) {
       element.style.order = "";
       element.removeAttribute(ORDER);
@@ -284,7 +341,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
   }
 
   /** What the sidebar is grouped into: the Spaces, or Recent and Others once those are known. */
-  function grouping({ layout, recentView, recent }: Snapshot) {
+  function grouping({ layout, recentView, recent, suspended }: Snapshot) {
     const lately = recentView ? recent : null;
     const groups = lately
       ? [
@@ -292,19 +349,21 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
           { id: OTHERS, name: "Others" },
         ]
       : layout.spaces;
+    /** When a project, or with no key the "No project" workspaces, was last used lately. */
+    const usedAt = (key: string, block: Element) => {
+      let used = lately?.projects[key] ?? 0;
+      for (const row of block.querySelectorAll(`[data-testid^="${WORKSPACE_ROW}"]`))
+        used = Math.max(used, lately?.workspaces[keyOf(row, WORKSPACE_ROW)] ?? 0);
+      return used;
+    };
     /** The group of a project, or with no key of the "No project" workspaces. */
     const groupOf = (key: string, block: Element) => {
       if (!lately) return spaceFor(layout, key);
-      const used =
-        lately.projects.includes(key) ||
-        [...block.querySelectorAll(`[data-testid^="${WORKSPACE_ROW}"]`)].some((row) =>
-          lately.workspaces.includes(keyOf(row, WORKSPACE_ROW)),
-        );
-      return used ? RECENT : OTHERS;
+      return usedAt(key, block) > (suspended[key] ?? 0) ? RECENT : OTHERS;
     };
     /** Where a group's projects sit among the headings. */
     const placeIn = (id: string) => (groups.findIndex((one) => one.id === id) + 1) * 2 + 1;
-    return { groups, groupOf, placeIn };
+    return { groups, groupOf, placeIn, usedAt };
   }
   type Grouping = ReturnType<typeof grouping>;
 
@@ -325,7 +384,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
   function groupProjects(snapshot: Snapshot) {
     const { collapsed } = snapshot;
     const grouped = grouping(snapshot);
-    const { groups, groupOf, placeIn } = grouped;
+    const { groups, groupOf, placeIn, usedAt } = grouped;
     const list = doc.querySelector(PROJECT_LIST) ?? doc.body;
     const keys: string[] = [];
     let column: Element | null = null;
@@ -344,6 +403,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
       const open = block.querySelector(`[data-testid^="${WORKSPACE_ROW}"]`) !== null;
       if (block.hasAttribute(CLOSED) === open) block.toggleAttribute(CLOSED, !open);
       tint(block, open && icon ? colorOf(icon) : null);
+      placeSuspend(row, key, own === RECENT ? () => usedAt(key, block) : null);
     }
     if (column) groupLoose(snapshot, grouped, column);
     // Project names are titles: give them the colour of the text, not Paseo's muted one.
@@ -423,7 +483,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     pointerdown(event: PointerEvent) {
       endDrag();
       const row = (event.target as Element | null)?.closest?.(`[data-testid^="${PROJECT_ROW}"]`);
-      if (row && !event.button)
+      if (row && !event.button && !(event.target as Element).closest(`[${OWNED}="suspend"]`))
         drag = {
           key: keyOf(row, PROJECT_ROW),
           x: event.clientX,

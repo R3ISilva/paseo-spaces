@@ -100,6 +100,14 @@ export async function listHostPlacements(api: HostApi, serverId: string) {
   }
 }
 
+/** When an agent was last started or written to. */
+function usedAt({
+  createdAt,
+  lastUserMessageAt,
+}: Pick<HostAgentEntry["agent"], "createdAt" | "lastUserMessageAt">) {
+  return Math.max(Date.parse(createdAt), Date.parse(lastUserMessageAt ?? createdAt));
+}
+
 /** The agents running now, or started or written to since `since`, archived ones included. */
 async function agentsSince(api: HostApi, since: number) {
   const found: HostAgentEntry[] = [];
@@ -115,8 +123,8 @@ async function agentsSince(api: HostApi, since: number) {
       const { status, createdAt, lastUserMessageAt, updatedAt } = entry.agent;
       // Newest first, and no agent is used without being updated: the rest are all older.
       if (Date.parse(updatedAt) < since) return found;
-      const used = Math.max(Date.parse(createdAt), Date.parse(lastUserMessageAt ?? createdAt));
-      if (status === "running" || used >= since) found.push(entry);
+      if (status === "running" || usedAt({ createdAt, lastUserMessageAt }) >= since)
+        found.push(entry);
     }
     cursor = pageInfo.hasMore ? (pageInfo.nextCursor ?? undefined) : undefined;
     if (!cursor || visited.has(cursor)) return found;
@@ -126,7 +134,7 @@ async function agentsSince(api: HostApi, since: number) {
 
 /**
  * The projects (by sidebar view key) and workspaces (by sidebar row key) of a host that had an
- * agent since `since`.
+ * agent since `since`, each with when one of its agents was last started or written to.
  */
 export async function listHostRecent(api: HostApi, serverId: string, since: number) {
   const agents = await agentsSince(api, since);
@@ -136,13 +144,17 @@ export async function listHostRecent(api: HostApi, serverId: string, since: numb
   for (const { projectId, projectKey } of projects)
     if (projectKey)
       byProjectKey.set(projectKey, [...(byProjectKey.get(projectKey) ?? []), keys.get(projectId)!]);
-  const found = { projects: new Set<string>(), workspaces: new Set<string>() };
+  const found = { projects: new Map<string, number>(), workspaces: new Map<string, number>() };
+  const latest = (map: Map<string, number>, key: string, used: number) =>
+    map.set(key, Math.max(used, map.get(key) ?? 0));
   for (const { agent, project } of agents) {
-    if (agent.workspaceId) found.workspaces.add(`${serverId}:${agent.workspaceId}`);
+    const used = usedAt(agent);
+    if (agent.workspaceId) latest(found.workspaces, `${serverId}:${agent.workspaceId}`, used);
     // The daemon names an agent's project by its id here, despite the field being `projectKey`.
     const named = project?.projectKey ?? "";
     const view = keys.get(named);
-    for (const one of view ? [view] : (byProjectKey.get(named) ?? [])) found.projects.add(one);
+    for (const one of view ? [view] : (byProjectKey.get(named) ?? []))
+      latest(found.projects, one, used);
   }
   return found;
 }

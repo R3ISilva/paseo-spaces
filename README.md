@@ -41,6 +41,9 @@ not sorted otherwise belong to the first Space.
 and **Others** holds the rest. Switch it off to get your spaces back as they were. The choice is
 remembered per device.
 
+Hover a project under Recent and press the pause button beside "new workspace" to suspend it. It
+moves to Others, and comes back when you start a chat or send a message there.
+
 ## Install
 
 Requires Paseo 0.15 or later.

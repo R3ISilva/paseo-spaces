@@ -132,6 +132,10 @@ sections.
 - A project is Recent if any of its agents, archived ones included, is running, or was created or
   sent a message in the last two days, on any connected host.
 - "No project" workspaces go to Recent when one on show had such an agent.
+- **Suspend.** Each project under Recent has a button beside Paseo's "new workspace" one, shown
+  on hover. It moves the project to Others, as if its two days had passed. It comes back once one
+  of its agents is created or sent a message after that; an agent that only goes on running does
+  not bring it back. Remembered per client.
 - Refreshed every 15 seconds. Projects keep Paseo's order within a group.
 
 ## Manage screen (all clients)

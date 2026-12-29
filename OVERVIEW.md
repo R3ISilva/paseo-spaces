@@ -50,6 +50,9 @@ The sidebar starts grouped by use: **Recent** for projects that had an agent in
 the last two days, **Others** for the rest. Your spaces are untouched and come back when you
 switch it off in the Spaces menu.
 
+Hover a project under Recent and press pause to suspend it: it moves to Others until you start a
+chat or send a message there.
+
 ## Setup
 
 Keep Spaces shown in Settings, Sidebar, Header: its row is hidden while the button is in place,
