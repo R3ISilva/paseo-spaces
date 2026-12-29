@@ -62,10 +62,12 @@ const CSS = `
 [${CLOSED}][role="group"],[${CLOSED}] [role="group"]{padding-bottom:0!important}
 [${TINT}][role="group"],[${TINT}] [role="group"]{padding-bottom:6px!important}
 [${FLAT}]{display:contents!important}
+[${OWNED}="menu"]{display:flex;align-items:center;justify-content:center;align-self:center;margin:0 6px 0 0;padding:4px;border:0;border-radius:6px;background:none;cursor:pointer}
+[${OWNED}="menu"]:hover{background:rgba(128,128,128,.14)}
 [${OWNED}="space"]:hover{background:rgba(128,128,128,.14)}
 [${OWNED}="space"][${DROP}]{background:rgba(128,128,128,.25);box-shadow:inset 0 0 0 1px rgba(128,128,128,.6)}
 [${OWNED}="space"]>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-[${TITLED}] [${ORDER}] [data-testid^="${PROJECT_ROW}"] [data-testid]:is(${PROJECT_ICON})+* [dir="auto"],[${TITLED}] [${ORDER}] ${NO_PROJECT_HEADER} [dir="auto"]{color:var(${TITLE_COLOR})!important;font-weight:500!important;font-size:14.5px!important}
+[${TITLED}] [${ORDER}] [data-testid^="${PROJECT_ROW}"] [data-testid]:is(${PROJECT_ICON})+* [dir="auto"],[${TITLED}] [${ORDER}] ${NO_PROJECT_HEADER} [dir="auto"]{color:var(${TITLE_COLOR})!important;font-weight:400!important;font-size:14.5px!important}
 [${ORDER}] [data-testid^="sidebar-workspace-title-"]{opacity:.65}
 [${ORDER}] [data-testid^="sidebar-workspace-list-"]{padding-left:12px}
 [${ORDER}] [aria-selected="true"] [data-testid^="sidebar-workspace-title-"]{opacity:1}
@@ -118,7 +120,22 @@ function walk(from: Element, path: readonly number[]): Element | null {
   return node;
 }
 
+const PREFERENCES = '[data-testid="sidebar-display-preferences-menu"]';
+/** Our button beside Paseo's sidebar settings, which opens the Spaces menu. */
+export const HEADER_BUTTON = `[${OWNED}="menu"]`;
+/** Lucide's "layers", the icon the Spaces row has. */
+const LAYERS =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></svg>';
+
+export interface HeaderMenu {
+  /** Whether the button is in the sidebar, so the Spaces row need not be. */
+  shown(value: boolean): void;
+  toggle(button: Element): void;
+}
+
 export interface SidebarOptions {
+  /** The Spaces menu, to be opened from a button beside Paseo's sidebar settings. */
+  menu?: HeaderMenu;
   /**
    * Number the workspaces of the current Space for Paseo's jump shortcut, which uses this
    * modifier with a digit. Left out, Paseo's own numbers stay.
@@ -660,6 +677,44 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     });
   }
 
+  let menuButton: HTMLElement | null = null;
+  function placeMenuButton() {
+    const { menu } = options;
+    if (!menu) return;
+    const preferences = doc.querySelector(PREFERENCES);
+    // Paseo wraps its button in a column of its own; ours goes in the row that holds that.
+    let before = preferences;
+    const wrapper = before?.parentElement;
+    if (wrapper && doc.defaultView?.getComputedStyle?.(wrapper)?.flexDirection === "column")
+      before = wrapper;
+    const parent = before?.parentElement;
+    if (!preferences || !before || !parent) {
+      menuButton?.remove();
+      return menu.shown(false);
+    }
+    if (!menuButton) {
+      const button = doc.createElement("button");
+      button.setAttribute("type", "button");
+      button.setAttribute(OWNED, "menu");
+      button.setAttribute("aria-label", "Spaces");
+      button.setAttribute("title", "Spaces");
+      button.innerHTML = LAYERS;
+      // The header folds Paseo's section when pressed: keep the press to ourselves.
+      button.addEventListener("pointerdown", (event) => event.stopPropagation());
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        menu.toggle(button);
+      });
+      menuButton = button;
+    }
+    if (menuButton.nextElementSibling !== before || menuButton.parentElement !== parent)
+      parent.insertBefore(menuButton, before);
+    // The colour of Paseo's icon beside it, in whichever theme is on.
+    const stroke = preferences.querySelector("svg")?.getAttribute("stroke");
+    if (stroke && menuButton.style.color !== stroke) menuButton.style.color = stroke;
+    menu.shown(true);
+  }
+
   function apply() {
     scheduled = false;
     if (stopped) return;
@@ -673,6 +728,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     numberRows();
     decorateMenus(snapshot);
     follow();
+    placeMenuButton();
   }
   function schedule() {
     if (scheduled || stopped) return;
@@ -700,6 +756,8 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     unclaim();
     clearGroups();
     clearNumbers();
+    menuButton?.remove();
+    options.menu?.shown(false);
     for (const section of sections) section.remove();
     sections.clear();
     style.remove();

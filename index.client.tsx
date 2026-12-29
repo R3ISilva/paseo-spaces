@@ -89,7 +89,7 @@ export default function contribute(client: PluginClientContext) {
       Component: createManageScreen(store, { phone }),
     }),
     registerCommands(client, store, { switching: !phone }),
-    web ? mountSidebar(document, store, { jump }) : () => {},
+    web ? mountSidebar(document, store, { jump, menu: switcher.headerMenu }) : () => {},
     desktopMac ? bindKeys(document, store, switcher.control) : () => {},
     web ? placeOnFocus(store) : () => {},
     resumeOnForeground(store),

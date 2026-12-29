@@ -507,3 +507,27 @@ test("Sidebar: the No project group goes under the first Space, and folds with i
   assert.equal(document.querySelector("[data-spaces-flat]"), null);
   assert.equal(isHidden("#loose"), false);
 });
+
+test("Sidebar: a button beside the sidebar settings opens the Spaces menu", async () => {
+  const { document, window } = parseHTML(page());
+  const store = createStore({ rpc: fakeSettings(layout).rpc, lookup: () => mini });
+  await store.reload();
+  const shown: boolean[] = [];
+  const opened: Element[] = [];
+  const unmount = mountSidebar(document as unknown as Document, store, {
+    observe: () => ({ disconnect() {} }),
+    menu: { shown: (value) => shown.push(value), toggle: (button) => opened.push(button) },
+  });
+  await settle();
+  const button = document.querySelector('[data-spaces-owned="menu"]')!;
+  assert.equal(
+    button.nextElementSibling?.getAttribute("data-testid"),
+    "sidebar-display-preferences-menu",
+  );
+  assert.equal(shown.at(-1), true, "the row can go");
+  button.dispatchEvent(new window.Event("click"));
+  assert.deepEqual(opened, [button]);
+  unmount();
+  assert.equal(document.querySelector('[data-spaces-owned="menu"]'), null);
+  assert.equal(shown.at(-1), false, "the row comes back");
+});

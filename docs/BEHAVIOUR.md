@@ -38,8 +38,12 @@ sections.
 
 ## Switcher (sidebar header item)
 
-- A header row, built on Paseo's `SidebarRow`, labelled with the current Space and a
-  chevrons icon. Users show, hide and reorder it in Settings, Sidebar.
+- On the desktop app and web, a "layers" button beside Paseo's Workspaces settings opens the
+  menu, which hangs from it. The plugin's header row is then left empty. Where that settings
+  button is not in the sidebar, the row shows instead: built on Paseo's `SidebarRow`, labelled
+  with the current Space and a chevrons icon.
+- The menu belongs to the row, so hiding Spaces in Settings, Sidebar leaves the button with
+  nothing to open.
 - **Phones (the native apps)** get a plain "Spaces" row instead, which opens the manage screen.
   Paseo gives plugins no way to hide sidebar rows there, so switching would change nothing.
   The row keeps the switcher's id, so where it sits in Settings, Sidebar carries over.

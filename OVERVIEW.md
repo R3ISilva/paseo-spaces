@@ -12,7 +12,7 @@ Settings, Sidebar, Header. That setting is kept per device, so the desktop keeps
 
 ## Switching
 
-A Spaces row in the sidebar header shows the current Space. Press it to see every Space and pick
+On the desktop and web apps, a button beside the Workspaces settings opens the Spaces menu. Press it to see every Space and pick
 one, create a new Space, rename or remove the current one, or open the manage screen. Removing a
 Space asks first and moves its projects to the first remaining Space.
 
@@ -46,8 +46,8 @@ you sort projects.
 
 ## Setup
 
-The switcher is added at the end of the sidebar header. Move it up with the arrows in Settings,
-Sidebar, Header. Install it on one host per desktop: each host keeps its own Spaces.
+Keep Spaces shown in Settings, Sidebar, Header: its row is hidden while the button is in place,
+but the menu comes from it. Install it on one host per desktop: each host keeps its own Spaces.
 
 Requires Paseo 0.15 or later.
 

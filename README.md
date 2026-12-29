@@ -13,7 +13,7 @@ Settings, Sidebar, Header. That setting is kept per device, so the desktop keeps
 
 ## What it does
 
-- **Switcher.** A sidebar header row showing the current Space. Press it for the list of Spaces,
+- **Switcher.** A button beside the sidebar's Workspaces settings. Press it for the list of Spaces,
   plus New space, Rename, Remove (with a confirmation) and Manage spaces.
 - **Keyboard (desktop app on macOS).** ⌘J opens the switcher, then 1 to 9 pick a Space and focus
   goes back to where you were. ⌘⌥↑ and ⌘⌥↓ go to the previous or next Space.
@@ -43,8 +43,8 @@ paseo plugin add git:R3ISilva/paseo-spaces
 ```
 
 Plugins are off until you turn them on (`paseo daemon config set pluginsEnabled true`). The
-switcher is added at the end of the sidebar header; move it with the arrows in Settings,
-Sidebar, Header.
+menu's button sits beside the Workspaces settings. Keep Spaces shown in Settings, Sidebar, Header:
+the row there is hidden while the button is in place, but the menu comes from it.
 
 Install it on one host per desktop. Each host keeps its own Spaces, and with two copies the
 sidebar would follow whichever loaded first.

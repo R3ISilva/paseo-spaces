@@ -13,6 +13,7 @@ import {
 import { removalTarget, type Space } from "../shared/layout";
 import { giveWayOnFocus } from "./focus";
 import type { SwitcherControl } from "./keys";
+import { HEADER_BUTTON, type HeaderMenu } from "./sidebar";
 import type { Store } from "./store";
 
 type Colors = PluginPopoverProps["theme"]["colors"];
@@ -58,12 +59,33 @@ export interface SwitcherOptions {
 
 export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOptions) {
   // The mounted header item can open the popover; the open popover can close itself.
-  let open: (() => void) | null = null;
+  let open: ((under?: Element) => void) | null = null;
+  // Set while the sidebar has its button for this menu, which then stands in for the row.
+  let inHeader = false;
+  const watchers = new Set<() => void>();
+  const watch = (onChange: () => void) => {
+    watchers.add(onChange);
+    return () => void watchers.delete(onChange);
+  };
+  const isInHeader = () => inHeader;
   let close: (() => void) | null = null;
   let returnFocus: Focusable = null;
 
   const useSnapshot = () =>
     useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+
+  const headerMenu: HeaderMenu = {
+    shown(value) {
+      if (inHeader === value) return;
+      inHeader = value;
+      for (const onChange of watchers) onChange();
+    },
+    toggle(button) {
+      if (close) return close();
+      returnFocus = button as Focusable;
+      open?.(button);
+    },
+  };
 
   const control: SwitcherControl = {
     toggle(from) {
@@ -95,12 +117,22 @@ export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOpt
     const anchor = useRef<View>(null);
     const panel = useRef<View>(null);
     const [place, setPlace] = useState<{ top: number; left: number; width: number } | null>(null);
-    const show = useCallback(() => {
-      if (device.compact) return openPopover(Sheet);
-      anchor.current?.measureInWindow((x, y, width, height) =>
-        setPlace({ top: y + height + 2, left: x + 8, width: Math.max(width - 16, 220) }),
-      );
-    }, [device.compact, openPopover]);
+    const hidden = useSyncExternalStore(watch, isInHeader, isInHeader);
+    // Opened from the sidebar's button, the menu hangs from it, ending where it ends.
+    const show = useCallback(
+      (under?: Element) => {
+        if (device.compact) return openPopover(Sheet);
+        const button = under ?? (inHeader ? document.querySelector(HEADER_BUTTON) : null);
+        if (button) {
+          const box = button.getBoundingClientRect();
+          return setPlace({ top: box.bottom + 4, left: Math.max(box.right - 240, 8), width: 240 });
+        }
+        anchor.current?.measureInWindow((x, y, width, height) =>
+          setPlace({ top: y + height + 2, left: x + 8, width: Math.max(width - 16, 220) }),
+        );
+      },
+      [device.compact, openPopover],
+    );
     const hide = useCallback(() => setPlace(null), []);
     const shown = place !== null;
     useEffect(() => (shown ? holdEscape() : undefined), [shown]);
@@ -123,17 +155,19 @@ export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOpt
     const colors = theme.colors;
     return (
       <View ref={anchor} collapsable={false}>
-        <SidebarRow
-          icon="Layers"
-          label={status === "ready" && name ? name : "Spaces"}
-          active={currentScreen?.screenId === "manage"}
-          onPress={press}
-          trailing={
-            <Pressable accessibilityLabel="Switch space" onPress={press} style={{ padding: 4 }}>
-              <Icon name="ChevronsUpDown" size={14} color={colors.foregroundMuted} />
-            </Pressable>
-          }
-        />
+        {hidden ? null : (
+          <SidebarRow
+            icon="Layers"
+            label={status === "ready" && name ? name : "Spaces"}
+            active={currentScreen?.screenId === "manage"}
+            onPress={press}
+            trailing={
+              <Pressable accessibilityLabel="Switch space" onPress={press} style={{ padding: 4 }}>
+                <Icon name="ChevronsUpDown" size={14} color={colors.foregroundMuted} />
+              </Pressable>
+            }
+          />
+        )}
         <Modal visible={place !== null} transparent animationType="none" onRequestClose={hide}>
           <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={hide} />
           {place ? (
@@ -321,7 +355,7 @@ export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOpt
     );
   }
 
-  return { Item, control };
+  return { Item, control, headerMenu };
 }
 
 const panel = { gap: 1 };
