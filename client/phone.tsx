@@ -93,7 +93,7 @@ function useMirror(rpc: PluginClientContext["rpc"]) {
 export function createPhoneView(store: Store, rpc: PluginClientContext["rpc"]) {
   return function PhoneView(view: PluginSidebarViewProps) {
     const { theme } = view;
-    const { recent, projectKeys, waiting } = useSyncExternalStore(
+    const { recent, projectKeys, waiting, suspended } = useSyncExternalStore(
       store.subscribe,
       store.getSnapshot,
       store.getSnapshot,
@@ -117,6 +117,9 @@ export function createPhoneView(store: Store, rpc: PluginClientContext["rpc"]) {
       if (settings.status === "ready")
         void settings.save({ ...settings.values, ...patch }, settings.revision);
     };
+
+    // The store shares these with the desktop. The device keeps its own for when the host is away.
+    useEffect(() => void store.adoptSuspended(saved.suspended), [saved.suspended]);
 
     const mirror = useMirror(rpc);
     const projects = useProjects({ orderBy: "displayName" });
@@ -156,10 +159,10 @@ export function createPhoneView(store: Store, rpc: PluginClientContext["rpc"]) {
         workspacesOf: (project) => items.get(project?.key ?? NO_PROJECT) ?? [],
         projectKeys,
         recent: recent ?? { projects: {}, workspaces: {} },
-        suspended: saved.suspended,
+        suspended,
         order: mirror,
       });
-    }, [projects, byProject, projectKeys, recent, saved.suspended, mirror]);
+    }, [projects, byProject, projectKeys, recent, suspended, mirror]);
     // The desktop shows a project's buttons under the pointer; here, a long press does.
     const [held, setHeld] = useState<string | null>(null);
 
@@ -180,6 +183,7 @@ export function createPhoneView(store: Store, rpc: PluginClientContext["rpc"]) {
             lately
               ? () => {
                   setHeld(null);
+                  void store.suspend(one.key, one.used);
                   change({ suspended: { ...saved.suspended, [one.key]: one.used } });
                 }
               : undefined

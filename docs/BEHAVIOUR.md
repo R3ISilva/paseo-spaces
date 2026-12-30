@@ -138,7 +138,8 @@ sections.
 - **Suspend.** Each recent project has a button beside Paseo's "new workspace" one, shown on hover.
   It moves the project to Others, as if its two days had passed. It comes back once one of its
   agents is created or sent a message after that; an agent that only goes on running does not bring
-  it back. Remembered per client.
+  it back. Shared by every desktop, browser and phone through the host: another client shows it
+  within 15 seconds. What a client suspended while the host was away is shared once it is back.
 - A project moves as soon as its host reports the new chat or message. Everything is also
   refreshed every 15 seconds. Projects keep Paseo's order within a group.
 

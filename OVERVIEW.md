@@ -49,8 +49,8 @@ The sidebar starts grouped by use: projects that had an agent in the last two da
 right under Workspaces, and **Others** holds the rest under a collapsible heading. Your spaces are
 untouched and come back when you run "Group projects by space" in the command center.
 
-Hover a recent project and press pause to suspend it: it moves to Others until you start a chat or
-send a message there.
+Hover a recent project and press pause to suspend it: it moves to Others on all your devices until
+you start a chat or send a message there. On a phone, long-press the project to see the button.
 
 ## Setup
 

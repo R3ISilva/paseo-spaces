@@ -42,7 +42,8 @@ under Workspaces, and **Others** holds the rest under a collapsible heading. Run
 projects by space" in the command center to use spaces instead. The choice is remembered per device.
 
 Hover a recent project and press the pause button beside "new workspace" to suspend it. It moves to
-Others, and comes back when you start a chat or send a message there.
+Others on all your devices, and comes back when you start a chat or send a message there. On a
+phone, long-press the project to see the button.
 
 ## Install
 

@@ -15,6 +15,7 @@ import {
   spaceFor,
   stepFrom,
 } from "../shared/layout";
+import { covers, mergeSuspended, type Suspended, suspendedSettings } from "../shared/suspended";
 import {
   type HostLookup,
   listHostPlacements,
@@ -483,10 +484,35 @@ export function createStore({
     set({ collapsed });
   }
 
-  function setSuspend(key: string, used: number) {
-    const suspended = { ...snapshot.suspended, [key]: used };
+  /** Add these to the suspended projects of this client. */
+  function addSuspended(marks: Suspended) {
+    if (covers(snapshot.suspended, marks)) return;
+    const suspended = mergeSuspended(snapshot.suspended, marks);
     suspends?.write(JSON.stringify(suspended));
     set({ suspended });
+  }
+
+  /**
+   * Take in what other clients suspended, and tell them what this one did. A failure says nothing:
+   * this client keeps its own, and the next refresh tries again.
+   */
+  async function shareSuspended() {
+    const shared = settingsRpc(suspendedSettings.id);
+    try {
+      // Another client may save in between: then read what it saved and add to that.
+      for (let attempt = 0; attempt < 3 && !stopped; attempt++) {
+        const found = await rpc(shared.read, {});
+        if (found.status !== "ready") return;
+        const { projects } = suspendedSettings.schema.parse(found.values);
+        addSuspended(projects);
+        if (covers(projects, snapshot.suspended)) return;
+        const values = { projects: snapshot.suspended };
+        const result = await rpc(shared.write, { revision: found.revision, values });
+        if (result.status !== "conflict") return;
+      }
+    } catch {
+      /* The host is away. */
+    }
   }
 
   const unfold = (id: string) => {
@@ -525,6 +551,7 @@ export function createStore({
       if (snapshot.status === "ready") void refresh();
       else connect();
       void loadRecent();
+      void shareSuspended();
     },
     select,
     /** Fold this Space shut, or open it and make it current. */
@@ -538,12 +565,20 @@ export function createStore({
      * the sidebar shows it.
      */
     async suspend(key: string, used: number) {
-      setSuspend(key, used);
+      addSuspended({ [key]: used });
       // A message sent since the last refresh is not a reason to come back.
       await loadRecent();
       const latest = snapshot.recent?.projects[key] ?? 0;
-      if (latest > used) setSuspend(key, latest);
+      if (latest > used) addSuspended({ [key]: latest });
+      await shareSuspended();
     },
+    /** Suspend these too, as this device remembers them, and share them. */
+    adoptSuspended(marks: Suspended) {
+      if (covers(snapshot.suspended, marks)) return Promise.resolve();
+      addSuspended(marks);
+      return shareSuspended();
+    },
+    shareSuspended,
     /** Fold the Others group of the Recent view shut, or open it. */
     toggleGroup(id: typeof OTHERS) {
       if (snapshot.collapsed.includes(id)) unfold(id);
@@ -639,8 +674,10 @@ export function createStore({
     start(intervalMs = 15_000) {
       if (snapshot.status === "ready") void refresh();
       else connect();
+      void shareSuspended();
       const timer = setInterval(() => {
         void refresh();
+        void shareSuspended();
         void loadPlacements(hosts);
         void place();
         void loadRecent();
