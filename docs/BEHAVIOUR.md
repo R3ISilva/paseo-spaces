@@ -156,6 +156,7 @@ sections.
   and when the app is reopened. Project and workspace order, block tints, which projects start open,
   and the Agent Tree plugin's lines come from there. A folded project keeps what it last showed.
   With several desktops, the last to change something is followed.
+- The colour behind a letter never replaces a saved one: a window may not have the image yet.
 - What the desktop has not shown yet goes last, by name; a new workspace goes first in its project.
   Without a known colour a block is grey. With nothing saved, recent projects start open.
 - Status marks, the waiting count and times are live, not saved. A folded project shows its most

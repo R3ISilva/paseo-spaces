@@ -3,9 +3,8 @@
 // menu section. Paseo has no API for these, so they work on the sidebar's own elements, found by
 // the test IDs Paseo gives them. Everything added is removed again when the plugin stops.
 import { spaceFor } from "../shared/layout";
-import type { Mirror } from "../shared/mirror";
 import { iconColors } from "./color";
-import { emptyMirror } from "./mirror";
+import { emptyMirror, type Seen } from "./mirror";
 import { OTHERS, RECENT, type Snapshot, type Store } from "./store";
 
 const HIDDEN = "data-spaces-hidden";
@@ -170,7 +169,7 @@ export interface SidebarOptions {
    */
   jump?: JumpModifier;
   /** Told what the sidebar shows, for phones to show the same. */
-  onShow?: (seen: Mirror) => void;
+  onShow?: (seen: Seen) => void;
   /** Where the jump keys are listened for. Defaults to the window, where Paseo listens. */
   keyTarget?: Pick<EventTarget, "addEventListener" | "removeEventListener">;
   /** The event being dispatched right now. Defaults to the window's. */
@@ -421,7 +420,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
 
   function report() {
     if (!options.onShow) return;
-    const seen = emptyMirror();
+    const seen: Seen = { ...emptyMirror(), letters: {} };
     for (const row of doc.querySelectorAll(`[data-testid^="${PROJECT_ROW}"]`)) {
       const key = keyOf(row, PROJECT_ROW);
       const block = row.closest('[role="group"]') ?? row;
@@ -429,7 +428,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
       const color = icon && colorOf(icon);
       const workspaces = keysIn(block, WORKSPACE_ROW);
       seen.projects.push(key);
-      if (color) seen.tints[key] = color;
+      if (color) (icon.querySelector("img") ? seen.tints : seen.letters)[key] = color;
       if (workspaces.length) seen.workspaces[key] = workspaces;
       else seen.folded.push(key);
     }

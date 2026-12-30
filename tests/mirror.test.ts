@@ -4,13 +4,13 @@ import { parseHTML } from "linkedom";
 import { ago } from "../client/ago";
 import { blockTint } from "../client/color";
 import { splitProjects } from "../client/groups";
-import { createPublisher, emptyMirror, mergeMirror } from "../client/mirror";
+import { createPublisher, emptyMirror, mergeMirror, type Seen } from "../client/mirror";
 import { mountSidebar } from "../client/sidebar";
 import type { StoreOptions } from "../client/store";
 import type { Mirror } from "../shared/mirror";
 import { readyStore, settle, sleep } from "./helpers";
 
-const mirror = (patch: Partial<Mirror>): Mirror => ({ ...emptyMirror(), ...patch });
+const mirror = (patch: Partial<Seen>): Seen => ({ ...emptyMirror(), letters: {}, ...patch });
 
 function host(values: unknown = {}) {
   const state = { values, revision: 1, writes: 0, conflicts: 0 };
@@ -40,6 +40,16 @@ test("Mirror: a folded project keeps the workspaces and colour it last showed", 
     workspaces: { api: ["h:w1"] },
     agents: { "h:w1": ["a1"] },
   });
+});
+
+test("Mirror: a letter's colour is saved until an image's is known, and never replaces it", () => {
+  const letter = mirror({ projects: ["a"], letters: { a: "rgb(1, 1, 1)" } });
+  const image = mirror({ projects: ["a"], tints: { a: "rgb(2, 2, 2)" } });
+  const first = mergeMirror(emptyMirror(), letter);
+  assert.deepEqual(first.tints, { a: "rgb(1, 1, 1)" });
+  const second = mergeMirror(first, image);
+  assert.deepEqual(second.tints, { a: "rgb(2, 2, 2)" });
+  assert.deepEqual(mergeMirror(second, letter).tints, { a: "rgb(2, 2, 2)" });
 });
 
 test("Mirror: a workspace whose agent lines are gone lists none", () => {
@@ -79,7 +89,7 @@ test("Mirror: the desktop sidebar says its order, folds, colours, workspaces and
 <div role="group"><div data-testid="sidebar-project-row-api">API</div></div>
 </div></div></body></html>`);
   const { store } = await readyStore({});
-  let seen: Mirror | undefined;
+  let seen: Seen | undefined;
   const unmount = mountSidebar(document as unknown as Document, store, {
     observe: () => ({ disconnect() {} }),
     onShow: (value) => void (seen = value),
@@ -89,6 +99,7 @@ test("Mirror: the desktop sidebar says its order, folds, colours, workspaces and
     projects: ["web", "api"],
     folded: ["api"],
     tints: {},
+    letters: {},
     workspaces: { web: ["h:w1", "h:w2"] },
     agents: { "h:w1": ["a1", "a2"], "h:w2": [] },
   });
