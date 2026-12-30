@@ -4,13 +4,14 @@ import { AppState, Platform } from "react-native";
 import { registerCommands } from "./client/commands";
 import type { HostApi } from "./client/hosts";
 import { bindKeys } from "./client/keys";
-import { createManageScreen, ManageRow } from "./client/manage";
+import { createManageScreen } from "./client/manage";
+import { createPhoneView } from "./client/phone";
 import { type JumpModifier, mountSidebar } from "./client/sidebar";
 import { createStore, type Memory, type Store } from "./client/store";
 import { createSwitcher } from "./client/switcher";
 
 const web = Platform.OS === "web" && typeof document !== "undefined";
-// The native apps: Spaces cannot hide sidebar rows there, so there is nothing to switch.
+// The native apps: there is no page to rearrange, so they get a sidebar list of our own.
 const phone = Platform.OS !== "web";
 const agent = typeof navigator === "undefined" ? "" : navigator.userAgent;
 const desktop = web && /Electron\//.test(agent);
@@ -64,6 +65,17 @@ function resumeOnForeground(store: Store) {
   return () => subscription.remove();
 }
 
+// Chosen on the phone in Settings, Sidebar, Sidebar view. Paseo before 0.16 has no such views.
+function addPhoneView(client: PluginClientContext, store: Store) {
+  if (typeof client.addSidebarView !== "function") return () => {};
+  return client.addSidebarView({
+    id: "recent",
+    title: "Recent and Others",
+    description: "Projects used in the last two days, then the rest under Others.",
+    Component: createPhoneView(store),
+  });
+}
+
 export default function contribute(client: PluginClientContext) {
   const store = createStore({
     rpc: client.rpc.bind(client),
@@ -79,18 +91,15 @@ export default function contribute(client: PluginClientContext) {
   const switcher = createSwitcher(store, { keyboard: web, shortcut: desktopMac });
   const cleanups = [
     store.start(),
-    // Same id on every platform, so where someone put the row in Settings still holds.
-    client.addSidebarHeaderItem({
-      id: "switcher",
-      title: "Spaces",
-      Component: phone ? ManageRow : switcher.Item,
-    }),
+    phone
+      ? addPhoneView(client, store)
+      : client.addSidebarHeaderItem({ id: "switcher", title: "Spaces", Component: switcher.Item }),
     client.addScreen({
       id: "manage",
       title: "Spaces",
       Component: createManageScreen(store, { phone }),
     }),
-    registerCommands(client, store, { switching: !phone }),
+    registerCommands(client, store, { switching: !phone, views: web }),
     web ? mountSidebar(document, store, { jump, menu: switcher.headerMenu }) : () => {},
     desktopMac ? bindKeys(document, store, switcher.control) : () => {},
     web ? placeOnFocus(store) : () => {},

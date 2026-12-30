@@ -48,6 +48,8 @@ export interface Snapshot {
   collapsed: readonly string[];
   /** `serverId:workspaceId` → project view key, for workspaces on tracked hosts. */
   placements: Readonly<Record<string, string>>;
+  /** `serverId:projectId` → project view key, for projects on tracked hosts. */
+  projectKeys: Readonly<Record<string, string>>;
   /** View keys of the projects with no workspace on any tracked host. */
   empty: readonly string[];
   /** This client shows Recent and Others in place of the Spaces. */
@@ -147,6 +149,7 @@ export function createStore({
     layout: defaultLayout(),
     current: memory?.read() ?? "s1",
     placements: {},
+    projectKeys: {},
     empty: [],
     collapsed: readFolds(folds),
     // On until switched off, where the choice can be remembered.
@@ -283,7 +286,7 @@ export function createStore({
 
   // Each tracked host's placements load on their own. A host that cannot be reached keeps
   // what it had and reports nothing: its pinned rows simply stay visible.
-  const projectsOn = new Map<string, readonly string[]>();
+  const projectsOn = new Map<string, ReadonlyMap<string, string>>();
   async function loadPlacements(serverIds: Iterable<string>) {
     if (!lookup) return;
     await Promise.all(
@@ -301,8 +304,11 @@ export function createStore({
           next[`${serverId}:${workspaceId}`] = view;
         projectsOn.set(serverId, found.projects);
         const used = new Set(Object.values(next));
-        const all = new Set([...projectsOn.values()].flat());
-        set({ placements: next, empty: [...all].filter((key) => !used.has(key)) });
+        const projectKeys: Record<string, string> = {};
+        for (const [host, keys] of projectsOn)
+          for (const [projectId, view] of keys) projectKeys[`${host}:${projectId}`] = view;
+        const all = new Set(Object.values(projectKeys));
+        set({ placements: next, projectKeys, empty: [...all].filter((key) => !used.has(key)) });
       }),
     );
   }
@@ -505,6 +511,7 @@ export function createStore({
     resume() {
       if (snapshot.status === "ready") void refresh();
       else connect();
+      void loadRecent();
     },
     select,
     /** Fold this Space shut, or open it and make it current. */

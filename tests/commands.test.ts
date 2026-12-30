@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerCommands } from "../client/commands";
-import { readyStore } from "./helpers";
+import { memoryOf, readyStore } from "./helpers";
 
 type Item = {
   id: string;
@@ -69,5 +69,27 @@ test("Command center: phones get no Switch to space entries, since switching hid
   } as unknown as Parameters<typeof registerCommands>[0];
   const unregister = registerCommands(client, store, { switching: false });
   assert.deepEqual(titles, ["New space", "Manage spaces"]);
+  unregister();
+});
+
+test("Command center: with Recent and Others on show, the only entry leads to the Spaces", async () => {
+  const { store } = await readyStore({}, { view: memoryOf() });
+  const items = new Map<string, Item>();
+  const client = {
+    addCommandCenterItem(item: Item) {
+      items.set(item.id, item);
+      return () => items.delete(item.id);
+    },
+  } as unknown as Parameters<typeof registerCommands>[0];
+  const unregister = registerCommands(client, store, { views: true });
+  const titles = () => [...items.values()].map((item) => item.title);
+  assert.deepEqual(titles(), ["Group projects by space"]);
+  await items.get("recent-view")!.onSelect({});
+  assert.deepEqual(titles(), [
+    "Show Recent and Others",
+    "Switch to space: Main",
+    "New space",
+    "Manage spaces",
+  ]);
   unregister();
 });

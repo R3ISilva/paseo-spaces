@@ -4,7 +4,7 @@ import { parseHTML } from "linkedom";
 import { type HostAgentEntry, listHostRecent } from "../client/hosts";
 import { mountSidebar } from "../client/sidebar";
 import { createStore } from "../client/store";
-import { fakeHost, fakeSettings, memoryOf, project, settle } from "./helpers";
+import { fakeHost, fakeSettings, memoryOf, project, readyStore, settle } from "./helpers";
 
 const NOW = Date.parse("2026-03-10T12:00:00Z");
 const daysAgo = (days: number) => new Date(NOW - days * 86_400_000).toISOString();
@@ -202,4 +202,25 @@ test("Recent: a project moves up as soon as its host reports a message", async (
 
   await store.setRecentView(false);
   assert.equal(released, 1);
+});
+
+test("Recent view: there is no Spaces button, and it returns with the Spaces", async () => {
+  const { document } = parseHTML(`<html><head></head><body>
+<div><div data-testid="sidebar-display-preferences-menu"></div></div>
+<div data-testid="sidebar-project-workspace-list-scroll"></div></body></html>`);
+  const { store } = await readyStore({}, { view: memoryOf() });
+  const unmount = mountSidebar(document as unknown as Document, store, {
+    observe: () => ({ disconnect() {} }),
+    menu: { shown() {}, toggle() {} },
+  });
+  const button = () => document.querySelector('[data-spaces-owned="menu"]');
+  await settle();
+  assert.equal(button(), null);
+  await store.setRecentView(false);
+  await settle();
+  assert.ok(button());
+  await store.setRecentView(true);
+  await settle();
+  assert.equal(button(), null);
+  unmount();
 });

@@ -93,8 +93,8 @@ export async function listHostProjects(api: HostApi, serverId: string): Promise<
 }
 
 /**
- * Workspace id → its project's view key, for every workspace on the host, and the view keys of
- * all its projects, those without a workspace included.
+ * Workspace id → its project's view key, for every workspace on the host, and project id → view
+ * key for all its projects, those without a workspace included.
  */
 export async function listHostPlacements(api: HostApi, serverId: string) {
   const keys = viewKeys(serverId, (await api.projects.list()).projects);
@@ -108,7 +108,7 @@ export async function listHostPlacements(api: HostApi, serverId: string) {
       if (key) placements.set(id, key);
     }
     cursor = page.pageInfo.hasMore ? (page.pageInfo.nextCursor ?? undefined) : undefined;
-    if (!cursor || visited.has(cursor)) return { placements, projects: [...keys.values()] };
+    if (!cursor || visited.has(cursor)) return { placements, projects: keys };
     visited.add(cursor);
   }
 }

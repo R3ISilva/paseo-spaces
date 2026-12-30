@@ -38,17 +38,15 @@ sections.
 
 ## Switcher (sidebar header item)
 
+- Only while the sidebar is grouped by Space. With Recent and Others on, there is no button, row
+  or shortcut, as there is nothing to set.
 - On the desktop app and web, a "layers" button beside Paseo's Workspaces settings opens the
   menu, which hangs from it. The plugin's header row is then left empty. Where that settings
   button is not in the sidebar, the row shows instead: built on Paseo's `SidebarRow`, labelled
   with the current Space and a chevrons icon.
 - The menu belongs to the row, so hiding Spaces in Settings, Sidebar leaves the button with
   nothing to open.
-- **Phones (the native apps)** get a plain "Spaces" row instead, which opens the manage screen.
-  Paseo gives plugins no way to hide sidebar rows there, so switching would change nothing.
-  The row keeps the switcher's id, so where it sits in Settings, Sidebar carries over.
-  Paseo keeps those Sidebar settings per device, so hiding the row on a phone leaves it on the
-  desktop; the manage screen on phones says where to turn it off.
+- **Phones (the native apps)** have no switcher and no row: see "Phone sidebar".
 - Pressing it opens a popover (a bottom sheet on compact layouts) with:
   - every Space, the current one checked; on keyboard clients each of the first nine shows the
     digit that picks it
@@ -83,6 +81,8 @@ sections.
 
 - "Switch to space: X" for every Space, "New space" and "Manage spaces". Phones get only
   "New space" and "Manage spaces".
+- On desktop and web, "Group projects by space" or "Show Recent and Others" changes the view. With
+  Recent and Others on show, it is the only entry.
 
 ## Sidebar (desktop app and web)
 
@@ -127,7 +127,7 @@ sections.
 
 ## Recent view (desktop app and web)
 
-- On by default, switched in the switcher, remembered per client.
+- On by default, switched in the command center, remembered per client.
 - On, recent projects stay at the root directly under Workspaces with no heading, and the rest sit
   under a collapsible **Others** heading in place of the Spaces. Space assignments are not changed.
   Dragging between headings and "Move to space" are off.
@@ -141,6 +141,19 @@ sections.
   it back. Remembered per client.
 - A project moves as soon as its host reports the new chat or message. Everything is also
   refreshed every 15 seconds. Projects keep Paseo's order within a group.
+
+## Phone sidebar (the native apps)
+
+- A sidebar view, "Recent and Others", chosen per device in Settings, Sidebar, Sidebar view.
+  Installing the plugin does not choose it. It takes the place of Paseo's own list.
+- Pinned workspaces come first, then recent projects under Workspaces, then the rest under a
+  collapsible **Others**. What counts as recent, and Suspend, are as in the Recent view. Until the
+  hosts have answered, every project is listed with no Others heading.
+- Recent projects are newest first and start open; the others are by name and start folded. A
+  project checked out on several hosts is one entry. Folding and suspending are kept on the device.
+- Pressing a workspace opens it; + starts one. Paseo's long-press menus, manual order and display
+  settings belong to its own list and are not available here.
+- Hosts are only asked what was used lately while this view is chosen.
 
 ## Manage screen (all clients)
 

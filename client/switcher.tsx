@@ -104,7 +104,7 @@ export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOpt
     theme,
     layout: device,
   }: PluginSidebarItemProps) {
-    const { status, layout, current } = useSnapshot();
+    const { status, layout, current, recentView } = useSnapshot();
     // The store learns which hosts to look for new projects on from here: the host list is
     // only available to components. Joined, so an equal list does not run the effect again.
     const online = useHosts()
@@ -155,7 +155,7 @@ export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOpt
     const colors = theme.colors;
     return (
       <View ref={anchor} collapsable={false}>
-        {hidden ? null : (
+        {hidden || recentView ? null : (
           <SidebarRow
             icon="Layers"
             label={status === "ready" && name ? name : "Spaces"}
@@ -322,14 +322,6 @@ export function createSwitcher(store: Store, { keyboard, shortcut }: SwitcherOpt
       />
     );
     const rule = <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 4 }} />;
-    if (recentView)
-      return (
-        <View style={panel}>
-          {recentToggle}
-          {rule}
-          {manage}
-        </View>
-      );
     return (
       <View style={panel}>
         <View style={header}>

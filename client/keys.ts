@@ -10,6 +10,8 @@ export interface SwitcherControl {
 // focused terminal or editor from swallowing the keys first.
 export function bindKeys(doc: Document, store: Store, switcher: SwitcherControl) {
   const onKeyDown = (event: KeyboardEvent) => {
+    // With Recent and Others on show there are no Spaces to switch.
+    if (store.getSnapshot().recentView) return;
     if (event.isComposing || !event.metaKey || event.ctrlKey || event.shiftKey) return;
     const named = event.key && event.key !== "Dead" && event.key !== "Unidentified";
     const isJ = named ? event.key.toLowerCase() === "j" : event.code === "KeyJ";

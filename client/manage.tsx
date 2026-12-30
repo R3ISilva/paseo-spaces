@@ -1,4 +1,4 @@
-import type { PluginScreenProps, PluginSidebarItemProps } from "@getpaseo/plugin/client";
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { getPaseoClient, useHosts } from "@getpaseo/plugin/client";
 import {
   Icon,
@@ -7,7 +7,6 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsSelect,
-  SidebarRow,
   TextInput,
 } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -44,23 +43,8 @@ async function loadProjects(hosts: readonly { serverId: string; label: string }[
   return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/**
- * The sidebar row on phones. Paseo gives plugins no way to hide sidebar rows in the native app,
- * so switching Spaces would change nothing there; the row opens this screen instead.
- */
-export function ManageRow({ openScreen, currentScreen }: PluginSidebarItemProps) {
-  return (
-    <SidebarRow
-      icon="Layers"
-      label="Spaces"
-      active={currentScreen?.screenId === "manage"}
-      onPress={() => openScreen({ screenId: "manage" })}
-    />
-  );
-}
-
 export interface ManageOptions {
-  /** Say why this phone's sidebar still shows every project. */
+  /** Say that this phone's sidebar does not show Spaces. */
   phone?: boolean;
 }
 
@@ -88,9 +72,9 @@ export function createManageScreen(store: Store, { phone = false }: ManageOption
       >
         {phone ? (
           <Text style={{ color: colors.foregroundMuted, fontSize: 13, lineHeight: 19 }}>
-            Sort projects into Spaces here. This phone's sidebar shows every project; the desktop
-            and web apps show one Space at a time. To take the Spaces row off this phone, turn it
-            off in Settings, Sidebar, Header. Other devices keep it.
+            Sort projects into Spaces here. They show in the desktop and web apps. This phone's
+            sidebar can show Recent and Others instead: choose it in Settings, Sidebar, Sidebar
+            view.
           </Text>
         ) : null}
         {error ? <Text style={{ color: colors.statusDanger }}>{error}</Text> : null}

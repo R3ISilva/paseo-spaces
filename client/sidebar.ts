@@ -804,7 +804,8 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
   function placeMenuButton() {
     const { menu } = options;
     if (!menu) return;
-    const preferences = doc.querySelector(PREFERENCES);
+    // Recent and Others has nothing to set, so it has no menu.
+    const preferences = store.getSnapshot().recentView ? null : doc.querySelector(PREFERENCES);
     // Paseo wraps its button in a column of its own; ours goes in the row that holds that.
     let before = preferences;
     const wrapper = before?.parentElement;

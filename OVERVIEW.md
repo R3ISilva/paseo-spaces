@@ -5,10 +5,9 @@ It groups the projects in your sidebar into named sets, such as Work, Clients an
 each shown as a heading you can fold away. Folding only changes what the sidebar shows: agents
 keep running and the open chat stays where it is.
 
-**Desktop and web only, for now.** Paseo's phone app doesn't let plugins change its sidebar, so
-on a phone every project stays visible. The Spaces row there opens the screen where you sort
-projects into Spaces. If you don't want the row on your phone, turn it off in the phone's
-Settings, Sidebar, Header. That setting is kept per device, so the desktop keeps its switcher.
+**On phones** the sidebar can show Recent and Others: choose **Recent and Others** in the phone's
+Settings, Sidebar, Sidebar view (Paseo 0.21.2 or later is best). The choice is kept per device.
+Spaces themselves show on desktop and web only.
 
 ## Switching
 
@@ -41,14 +40,13 @@ heading to fold or open them; each device remembers which are folded. Drag a pro
 block is tinted with the main colour of its icon, and closed projects are compact rows. Pinned workspaces stay in
 the Pinned section. Paseo's shortcut for jumping to a workspace by number (⌘1 to ⌘9 on the Mac
 app, Ctrl on other desktop apps, Alt in a browser) counts the workspaces on show, top to bottom.
-On phones the sidebar is not grouped, so the Spaces row opens the manage screen instead, where
-you sort projects.
+On phones, spaces do not show in the sidebar; Recent and Others does, once chosen.
 
 ## Recent and Others
 
 The sidebar starts grouped by use: projects that had an agent in the last two days stay at the top
 right under Workspaces, and **Others** holds the rest under a collapsible heading. Your spaces are
-untouched and come back when you switch it off in the Spaces menu.
+untouched and come back when you run "Group projects by space" in the command center.
 
 Hover a recent project and press pause to suspend it: it moves to Others until you start a chat or
 send a message there.

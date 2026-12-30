@@ -4,10 +4,9 @@ Group the projects in [Paseo](https://paseo.sh)'s sidebar into collapsible group
 their icons, and drag projects between them. In the app the groups are called spaces. Folding only changes what the sidebar
 shows: agents keep running and the open chat stays put.
 
-**Desktop and web only, for now.** Paseo's phone app doesn't let plugins change its sidebar, so
-on a phone every project stays visible. The Spaces row there opens the screen where you sort
-projects into Spaces. If you don't want the row on your phone, turn it off in the phone's
-Settings, Sidebar, Header. That setting is kept per device, so the desktop keeps its switcher.
+**On phones** the sidebar can show Recent and Others: choose **Recent and Others** in the phone's
+Settings, Sidebar, Sidebar view (Paseo 0.21.2 or later is best). The choice is kept per device.
+Spaces themselves show on desktop and web only.
 
 ![The grouped sidebar](assets/sidebar.png)
 
@@ -24,8 +23,8 @@ Settings, Sidebar, Header. That setting is kept per device, so the desktop keeps
   sit at the top of the first space. Paseo's jump shortcut (⌘1 to ⌘9 on the Mac app) counts the workspaces on show, top to
   bottom. Each project's menu gets a "Move to space" section. Pinned workspaces stay in Pinned.
 - **Manage screen.** Every Space, with arrows to reorder them, and every project on every
-  connected host, each with a Space picker. On phones, where the sidebar can't be filtered, the Spaces row opens this screen
-  instead of a switcher.
+  connected host, each with a Space picker. On phones, open it with "Manage spaces" in the
+  command center.
 - **Follows you.** Opening a workspace from the command center, a notification or another plugin
   switches to its Space and unfolds its project. Switching Spaces yourself leaves the open chat
   alone.
@@ -36,10 +35,10 @@ not sorted otherwise belong to the first Space.
 
 ## Recent and Others
 
-**Recent (2 days) and Others**, in the Spaces menu, groups by use instead of by space. It starts on.
+The sidebar starts out grouped by use instead of by space, with no Spaces button or settings.
 Projects that had an agent in the last two days, archived agents included, stay at the top right
-under Workspaces, and **Others** holds the rest under a collapsible heading. Switch it off to get
-your spaces back as they were. The choice is remembered per device.
+under Workspaces, and **Others** holds the rest under a collapsible heading. Run "Group
+projects by space" in the command center to use spaces instead. The choice is remembered per device.
 
 Hover a recent project and press the pause button beside "new workspace" to suspend it. It moves to
 Others, and comes back when you start a chat or send a message there.
@@ -52,9 +51,8 @@ Requires Paseo 0.15 or later.
 paseo plugin add git:R3ISilva/paseo-spaces
 ```
 
-Plugins are off until you turn them on (`paseo daemon config set pluginsEnabled true`). The
-menu's button sits beside the Workspaces settings. Keep Spaces shown in Settings, Sidebar, Header:
-the row there is hidden while the button is in place, but the menu comes from it.
+Plugins are off until you turn them on (`paseo daemon config set pluginsEnabled true`). When
+grouping by space, keep Spaces shown in Settings, Sidebar, Header: its menu comes from there.
 
 Install it on one host per desktop. Each host keeps its own Spaces, and with two copies the
 sidebar would follow whichever loaded first.
