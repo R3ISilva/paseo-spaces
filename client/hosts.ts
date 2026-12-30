@@ -42,7 +42,7 @@ export interface HostApi {
   projects: { list(): Promise<{ projects: readonly HostProjectEntry[] }> };
   workspaces: {
     list(options: { page: { limit: number; cursor?: string } }): Promise<{
-      entries: readonly { id: string; projectId: string }[];
+      entries: readonly { id: string; projectId: string; waitingOn?: number }[];
       pageInfo: { hasMore: boolean; nextCursor?: string | null };
     }>;
   };
@@ -94,21 +94,24 @@ export async function listHostProjects(api: HostApi, serverId: string): Promise<
 
 /**
  * Workspace id → its project's view key, for every workspace on the host, and project id → view
- * key for all its projects, those without a workspace included.
+ * key for all its projects, those without a workspace included. Also how much the agents of each
+ * workspace are waiting on, where that is anything.
  */
 export async function listHostPlacements(api: HostApi, serverId: string) {
   const keys = viewKeys(serverId, (await api.projects.list()).projects);
   const placements = new Map<string, string>();
+  const waiting = new Map<string, number>();
   const visited = new Set<string>();
   let cursor: string | undefined;
   for (;;) {
     const page = await api.workspaces.list({ page: { limit: 200, ...(cursor && { cursor }) } });
-    for (const { id, projectId } of page.entries) {
+    for (const { id, projectId, waitingOn } of page.entries) {
+      if (waitingOn) waiting.set(id, waitingOn);
       const key = keys.get(projectId);
       if (key) placements.set(id, key);
     }
     cursor = page.pageInfo.hasMore ? (page.pageInfo.nextCursor ?? undefined) : undefined;
-    if (!cursor || visited.has(cursor)) return { placements, projects: keys };
+    if (!cursor || visited.has(cursor)) return { placements, projects: keys, waiting };
     visited.add(cursor);
   }
 }

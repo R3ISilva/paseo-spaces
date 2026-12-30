@@ -5,7 +5,8 @@ their icons, and drag projects between them. In the app the groups are called sp
 shows: agents keep running and the open chat stays put.
 
 **On phones** the sidebar shows two groups, Recent and Others, switched on by itself the first time
-(Paseo 0.21.2 or later is best). Go back to Paseo's list in Settings, Sidebar, Sidebar view.
+(Paseo 0.21.2 or later is best), drawn like the one on your computer: same order, colours and folds,
+once the desktop or web app has been open. Go back to Paseo's list in Settings, Sidebar, Sidebar view.
 Spaces themselves show on desktop and web only.
 
 ![The grouped sidebar](assets/sidebar.png)

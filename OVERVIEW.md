@@ -6,7 +6,8 @@ each shown as a heading you can fold away. Folding only changes what the sidebar
 keep running and the open chat stays where it is.
 
 **On phones** the sidebar shows two groups, Recent and Others, switched on by itself the first time
-(Paseo 0.21.2 or later is best). Go back to Paseo's list in Settings, Sidebar, Sidebar view.
+(Paseo 0.21.2 or later is best), drawn like the one on your computer: same order, colours and folds,
+once the desktop or web app has been open. Go back to Paseo's list in Settings, Sidebar, Sidebar view.
 Spaces themselves show on desktop and web only.
 
 ## Switching

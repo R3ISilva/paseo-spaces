@@ -6,6 +6,7 @@ import { registerCommands } from "./client/commands";
 import type { HostApi } from "./client/hosts";
 import { bindKeys } from "./client/keys";
 import { createManageScreen } from "./client/manage";
+import { createPublisher } from "./client/mirror";
 import { createPhoneView } from "./client/phone";
 import { type JumpModifier, mountSidebar } from "./client/sidebar";
 import { createStore, type Memory, type Store } from "./client/store";
@@ -74,7 +75,7 @@ function addPhoneView(client: PluginClientContext, store: Store) {
     id,
     title: "Recent and Others",
     description: "Projects used in the last two days under Recent, the rest under Others.",
-    Component: createPhoneView(store),
+    Component: createPhoneView(store, client.rpc.bind(client)),
   });
   const giveUp = client.sidebarView
     ? chooseOnce(client.rpc.bind(client), () => client.sidebarView.select(id))
@@ -98,7 +99,9 @@ export default function contribute(client: PluginClientContext) {
     placeNew: web ? () => document.hasFocus() : undefined,
   });
   const switcher = createSwitcher(store, { keyboard: web, shortcut: desktopMac });
+  const publisher = createPublisher(client.rpc.bind(client));
   const cleanups = [
+    () => publisher.stop(),
     store.start(),
     phone
       ? addPhoneView(client, store)
@@ -109,7 +112,9 @@ export default function contribute(client: PluginClientContext) {
       Component: createManageScreen(store, { phone }),
     }),
     registerCommands(client, store, { switching: !phone, views: web }),
-    web ? mountSidebar(document, store, { jump, menu: switcher.headerMenu }) : () => {},
+    web
+      ? mountSidebar(document, store, { jump, menu: switcher.headerMenu, onShow: publisher.show })
+      : () => {},
     desktopMac ? bindKeys(document, store, switcher.control) : () => {},
     web ? placeOnFocus(store) : () => {},
     resumeOnForeground(store),

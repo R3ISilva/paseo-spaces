@@ -31,6 +31,13 @@ export function dominantColor(pixels: ArrayLike<number>): string | null {
   return best ? `rgb(${best.sum.map((value) => Math.round(value / best.count)).join(", ")})` : null;
 }
 
+/** An `rgb()` colour as the faint fill of a project's block, on any background. */
+export function blockTint(color: string) {
+  const channels = (color.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number);
+  if (channels.length < 3) return undefined;
+  return `rgba(${channels.map((value) => Math.round(value * 0.8)).join(", ")}, 0.08)`;
+}
+
 const TRANSPARENT = /^(transparent|rgba\(.*,\s*0\))$/;
 
 /**

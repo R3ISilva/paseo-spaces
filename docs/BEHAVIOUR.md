@@ -147,12 +147,24 @@ sections.
 - A sidebar view, "Recent and Others", chosen per device in Settings, Sidebar, Sidebar view.
   The plugin chooses it by itself the first time a phone connects, once per host, so going back
   to Paseo's list lasts. It takes the place of Paseo's own list.
-- Pinned workspaces come first, then two collapsible groups: **Recent** and **Others**. What counts as recent, and Suspend, are as in the Recent view. Until the
-  hosts have answered, every project is listed with no headings.
-- Projects are by name in both groups. Recent ones start open, the others folded. A
-  project checked out on several hosts is one entry. Folding and suspending are kept on the device.
-- Pressing a workspace opens it; + starts one. Paseo's long-press menus, manual order and display
-  settings belong to its own list and are not available here.
+- It is drawn to look like the desktop's sidebar. Pinned workspaces come first, then the recent
+  projects under **Workspaces**, as on the desktop, then **Others**, folded at first. What counts
+  as recent, and Suspend, are as in the Recent view. Until the hosts have answered, every project
+  is listed under Workspaces.
+- A phone cannot see the desktop's order, folds or icon colours, so the desktop app and web save
+  them on the host about two seconds after they change, and the phone reads them every 15 seconds
+  and when the app is reopened. Project and workspace order, block tints, which projects start open,
+  and the Agent Tree plugin's lines come from there. A folded project keeps what it last showed.
+  With several desktops, the last to change something is followed.
+- What the desktop has not shown yet goes last, by name; a new workspace goes first in its project.
+  Without a known colour a block is grey. With nothing saved, recent projects start open.
+- Status marks, the waiting count and times are live, not saved. A folded project shows its most
+  urgent status on its icon. The waiting count is read every 15 seconds.
+- Pressing a project folds or opens it, on this phone only. A long press shows its Suspend and
+  + buttons, which the desktop shows under the pointer; + always shows on a project with no
+  workspaces. A project checked out on several hosts is one entry.
+- Pressing a workspace opens it; pressing an agent's line opens that agent. Paseo's display
+  settings button and its long-press menus belong to its own list and are not available here.
 - Hosts are only asked what was used lately while this view is chosen.
 
 ## Manage screen (all clients)

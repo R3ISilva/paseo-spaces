@@ -19,8 +19,8 @@ export const phoneSettings = defineSettings({
   version: 1,
   schema: z.object({
     recentFolded: z.boolean().default(false),
-    othersFolded: z.boolean().default(false),
-    /** Project view key → opened or folded by hand. Others follow the group they are in. */
+    othersFolded: z.boolean().default(true),
+    /** Project view key → opened or folded by hand here. Others are as on the desktop. */
     open: z.record(z.string(), z.boolean()).default(() => ({})),
     /** Project view key → how lately it had been used when it was suspended. */
     suspended: z.record(z.string(), z.number()).default(() => ({})),

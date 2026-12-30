@@ -50,6 +50,8 @@ export interface Snapshot {
   placements: Readonly<Record<string, string>>;
   /** `serverId:projectId` → project view key, for projects on tracked hosts. */
   projectKeys: Readonly<Record<string, string>>;
+  /** `serverId:workspaceId` → how much its agents are waiting on, where that is anything. */
+  waiting: Readonly<Record<string, number>>;
   /** View keys of the projects with no workspace on any tracked host. */
   empty: readonly string[];
   /** This client shows Recent and Others in place of the Spaces. */
@@ -150,6 +152,7 @@ export function createStore({
     current: memory?.read() ?? "s1",
     placements: {},
     projectKeys: {},
+    waiting: {},
     empty: [],
     collapsed: readFolds(folds),
     // On until switched off, where the choice can be remembered.
@@ -302,13 +305,23 @@ export function createStore({
           if (!key.startsWith(`${serverId}:`)) next[key] = view;
         for (const [workspaceId, view] of found.placements)
           next[`${serverId}:${workspaceId}`] = view;
+        const waiting: Record<string, number> = {};
+        for (const [key, count] of Object.entries(snapshot.waiting))
+          if (!key.startsWith(`${serverId}:`)) waiting[key] = count;
+        for (const [workspaceId, count] of found.waiting)
+          waiting[`${serverId}:${workspaceId}`] = count;
         projectsOn.set(serverId, found.projects);
         const used = new Set(Object.values(next));
         const projectKeys: Record<string, string> = {};
         for (const [host, keys] of projectsOn)
           for (const [projectId, view] of keys) projectKeys[`${host}:${projectId}`] = view;
         const all = new Set(Object.values(projectKeys));
-        set({ placements: next, projectKeys, empty: [...all].filter((key) => !used.has(key)) });
+        set({
+          placements: next,
+          projectKeys,
+          waiting,
+          empty: [...all].filter((key) => !used.has(key)),
+        });
       }),
     );
   }

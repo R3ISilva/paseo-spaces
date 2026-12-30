@@ -3,7 +3,9 @@
 // menu section. Paseo has no API for these, so they work on the sidebar's own elements, found by
 // the test IDs Paseo gives them. Everything added is removed again when the plugin stops.
 import { spaceFor } from "../shared/layout";
+import type { Mirror } from "../shared/mirror";
 import { iconColors } from "./color";
+import { emptyMirror } from "./mirror";
 import { OTHERS, RECENT, type Snapshot, type Store } from "./store";
 
 const HIDDEN = "data-spaces-hidden";
@@ -36,6 +38,8 @@ const PROJECT_ICON = ICON_IDS.map((id) => `[data-testid^="${id}"]`).join(",");
 const DRAG_PX = 8;
 const PROJECT_ROW = "sidebar-project-row-";
 const WORKSPACE_ROW = "sidebar-workspace-row-";
+/** A line of the Agent Tree plugin, inside a workspace's row. */
+const AGENT_ROW = "agent-tree-row-";
 /** Paseo's "New workspace" row, under an open project that has no workspaces. */
 const GHOST_ROW = '[data-testid^="sidebar-project-new-workspace-row-"]';
 /** Paseo's fold arrow on a project row: at its end, or after the name for touch. */
@@ -165,6 +169,8 @@ export interface SidebarOptions {
    * modifier with a digit. Left out, Paseo's own numbers stay.
    */
   jump?: JumpModifier;
+  /** Told what the sidebar shows, for phones to show the same. */
+  onShow?: (seen: Mirror) => void;
   /** Where the jump keys are listened for. Defaults to the window, where Paseo listens. */
   keyTarget?: Pick<EventTarget, "addEventListener" | "removeEventListener">;
   /** The event being dispatched right now. Defaults to the window's. */
@@ -408,6 +414,28 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     const open = loose.querySelector(`[data-testid^="${WORKSPACE_ROW}"]`) !== null;
     if (loose.hasAttribute(CLOSED) === open) loose.toggleAttribute(CLOSED, !open);
     tint(loose, open ? NEUTRAL : null);
+  }
+
+  const keysIn = (root: ParentNode, prefix: string) =>
+    [...root.querySelectorAll(`[data-testid^="${prefix}"]`)].map((one) => keyOf(one, prefix));
+
+  function report() {
+    if (!options.onShow) return;
+    const seen = emptyMirror();
+    for (const row of doc.querySelectorAll(`[data-testid^="${PROJECT_ROW}"]`)) {
+      const key = keyOf(row, PROJECT_ROW);
+      const block = row.closest('[role="group"]') ?? row;
+      const icon = row.querySelector(PROJECT_ICON);
+      const color = icon && colorOf(icon);
+      const workspaces = keysIn(block, WORKSPACE_ROW);
+      seen.projects.push(key);
+      if (color) seen.tints[key] = color;
+      if (workspaces.length) seen.workspaces[key] = workspaces;
+      else seen.folded.push(key);
+    }
+    for (const row of doc.querySelectorAll(`[data-testid^="${WORKSPACE_ROW}"]`))
+      seen.agents[keyOf(row, WORKSPACE_ROW)] = keysIn(row, AGENT_ROW);
+    options.onShow(seen);
   }
 
   function groupProjects(snapshot: Snapshot) {
@@ -849,6 +877,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
       return;
     }
     groupProjects(snapshot);
+    report();
     numberRows();
     decorateMenus(snapshot);
     follow();
