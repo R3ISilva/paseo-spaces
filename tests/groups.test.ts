@@ -36,9 +36,9 @@ const split = (
   return { recent: top.map((b) => b.key), others: others.map((b) => b.key), top };
 };
 
-test("Phone sidebar: recent projects come newest first, the rest keep their order in Others", () => {
+test("Phone sidebar: projects used lately are in Recent, the rest in Others, in the order given", () => {
   const { recent, others } = split({ projects: { api: 10, web: 20 } });
-  assert.deepEqual(recent, ["web", "api"]);
+  assert.deepEqual(recent, ["api", "web"]);
   assert.deepEqual(others, ["docs"]);
 });
 

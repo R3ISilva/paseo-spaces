@@ -103,8 +103,15 @@ export function createPhoneView(store: Store) {
             ))}
           </>
         ) : null}
-        <Heading theme={theme} title="Workspaces" />
-        {split.recent.map((one) => block(one, true))}
+        {recent && split.recent.length > 0 ? (
+          <Heading
+            theme={theme}
+            title="Recent"
+            open={!saved.recentFolded}
+            onPress={() => change({ recentFolded: !saved.recentFolded })}
+          />
+        ) : null}
+        {recent && saved.recentFolded ? null : split.recent.map((one) => block(one, true))}
         {/* Until the hosts have answered, nothing is known to be old: no heading, just the list. */}
         {recent && split.others.length > 0 ? (
           <Heading

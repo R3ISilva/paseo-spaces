@@ -5,8 +5,8 @@ It groups the projects in your sidebar into named sets, such as Work, Clients an
 each shown as a heading you can fold away. Folding only changes what the sidebar shows: agents
 keep running and the open chat stays where it is.
 
-**On phones** the sidebar can show Recent and Others: choose **Recent and Others** in the phone's
-Settings, Sidebar, Sidebar view (Paseo 0.21.2 or later is best). The choice is kept per device.
+**On phones** the sidebar shows two groups, Recent and Others, switched on by itself the first time
+(Paseo 0.21.2 or later is best). Go back to Paseo's list in Settings, Sidebar, Sidebar view.
 Spaces themselves show on desktop and web only.
 
 ## Switching
@@ -40,7 +40,7 @@ heading to fold or open them; each device remembers which are folded. Drag a pro
 block is tinted with the main colour of its icon, and closed projects are compact rows. Pinned workspaces stay in
 the Pinned section. Paseo's shortcut for jumping to a workspace by number (⌘1 to ⌘9 on the Mac
 app, Ctrl on other desktop apps, Alt in a browser) counts the workspaces on show, top to bottom.
-On phones, spaces do not show in the sidebar; Recent and Others does, once chosen.
+On phones, spaces do not show in the sidebar; Recent and Others does.
 
 ## Recent and Others
 

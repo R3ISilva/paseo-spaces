@@ -145,11 +145,11 @@ sections.
 ## Phone sidebar (the native apps)
 
 - A sidebar view, "Recent and Others", chosen per device in Settings, Sidebar, Sidebar view.
-  Installing the plugin does not choose it. It takes the place of Paseo's own list.
-- Pinned workspaces come first, then recent projects under Workspaces, then the rest under a
-  collapsible **Others**. What counts as recent, and Suspend, are as in the Recent view. Until the
-  hosts have answered, every project is listed with no Others heading.
-- Recent projects are newest first and start open; the others are by name and start folded. A
+  The plugin chooses it by itself the first time a phone connects, once per host, so going back
+  to Paseo's list lasts. It takes the place of Paseo's own list.
+- Pinned workspaces come first, then two collapsible groups: **Recent** and **Others**. What counts as recent, and Suspend, are as in the Recent view. Until the
+  hosts have answered, every project is listed with no headings.
+- Projects are by name in both groups. Recent ones start open, the others folded. A
   project checked out on several hosts is one entry. Folding and suspending are kept on the device.
 - Pressing a workspace opens it; + starts one. Paseo's long-press menus, manual order and display
   settings belong to its own list and are not available here.

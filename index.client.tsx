@@ -1,6 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { getPaseoClient } from "@getpaseo/plugin/client";
 import { AppState, Platform } from "react-native";
+import { chooseOnce } from "./client/choose";
 import { registerCommands } from "./client/commands";
 import type { HostApi } from "./client/hosts";
 import { bindKeys } from "./client/keys";
@@ -65,15 +66,23 @@ function resumeOnForeground(store: Store) {
   return () => subscription.remove();
 }
 
-// Chosen on the phone in Settings, Sidebar, Sidebar view. Paseo before 0.16 has no such views.
+// Paseo before 0.16 has no such views, and before 0.21 they can only be chosen in Settings.
 function addPhoneView(client: PluginClientContext, store: Store) {
   if (typeof client.addSidebarView !== "function") return () => {};
-  return client.addSidebarView({
-    id: "recent",
+  const id = "recent";
+  const remove = client.addSidebarView({
+    id,
     title: "Recent and Others",
-    description: "Projects used in the last two days, then the rest under Others.",
+    description: "Projects used in the last two days under Recent, the rest under Others.",
     Component: createPhoneView(store),
   });
+  const giveUp = client.sidebarView
+    ? chooseOnce(client.rpc.bind(client), () => client.sidebarView.select(id))
+    : () => {};
+  return () => {
+    giveUp();
+    void remove();
+  };
 }
 
 export default function contribute(client: PluginClientContext) {

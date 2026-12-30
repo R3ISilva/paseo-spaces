@@ -20,7 +20,7 @@ export const rowKey = ({ hostId, id }: Ref) => `${hostId}:${id}`;
 
 /**
  * The projects split as the desktop sidebar splits them: used lately, and the rest. One checked
- * out on several hosts is one block. Recent is newest first; Others keeps the order given.
+ * out on several hosts is one block. Both keep the order given.
  */
 export function splitProjects<P extends Ref, W extends Ref>(input: {
   projects: readonly P[];
@@ -51,7 +51,7 @@ export function splitProjects<P extends Ref, W extends Ref>(input: {
     );
   const isRecent = ({ key, used }: Block<P, W>) => used > (suspended[key] ?? 0);
   return {
-    recent: all.filter(isRecent).sort((a, b) => b.used - a.used),
+    recent: all.filter(isRecent),
     others: all.filter((block) => !isRecent(block)),
   };
 }

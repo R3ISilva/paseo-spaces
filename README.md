@@ -4,8 +4,8 @@ Group the projects in [Paseo](https://paseo.sh)'s sidebar into collapsible group
 their icons, and drag projects between them. In the app the groups are called spaces. Folding only changes what the sidebar
 shows: agents keep running and the open chat stays put.
 
-**On phones** the sidebar can show Recent and Others: choose **Recent and Others** in the phone's
-Settings, Sidebar, Sidebar view (Paseo 0.21.2 or later is best). The choice is kept per device.
+**On phones** the sidebar shows two groups, Recent and Others, switched on by itself the first time
+(Paseo 0.21.2 or later is best). Go back to Paseo's list in Settings, Sidebar, Sidebar view.
 Spaces themselves show on desktop and web only.
 
 ![The grouped sidebar](assets/sidebar.png)
