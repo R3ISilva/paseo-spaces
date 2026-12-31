@@ -92,6 +92,43 @@ test("Recent: recent projects stay at the root above Others, and switch back to 
   unmount();
 });
 
+test("Recent: open, Others keeps its projects below its heading however deep Paseo wraps them", async () => {
+  const wrapped = (key: string) =>
+    `<div id="${key}"><div><div><div role="group"><div data-testid="sidebar-project-row-${key}">${key}</div></div></div></div></div>`;
+  for (const keys of [["web", "api"], ["web"]]) {
+    const { document } = parseHTML(`<html><head></head><body>
+<div data-testid="sidebar-project-workspace-list-scroll">
+<div data-testid="sidebar-project-list">${keys.map(wrapped).join("")}</div></div></body></html>`);
+    const store = createStore({
+      rpc: fakeSettings({}).rpc,
+      lookup: () => fakeHost(projects, [], 200, [agent("w2", "p2", 1)]),
+      view: memoryOf(),
+      now: () => NOW,
+    });
+    await store.reload();
+    await store.setHosts(["srv"]);
+    const unmount = mountSidebar(document as unknown as Document, store, {
+      observe: () => ({ disconnect() {} }),
+    });
+    await settle();
+    const column = document.querySelector('[data-testid="sidebar-project-list"]')!;
+    const shown = () =>
+      ([...column.children] as HTMLElement[])
+        .filter((one) => !one.hasAttribute("data-spaces-hidden"))
+        .sort((a, b) => Number(a.style.order) - Number(b.style.order))
+        .map((one) => one.id || "Others");
+    const open = [...keys.filter((key) => key === "api"), "Others", "web"];
+    assert.deepEqual(shown(), open);
+    store.toggleGroup("others");
+    await settle();
+    assert.deepEqual(shown(), open.slice(0, -1));
+    store.toggleGroup("others");
+    await settle();
+    assert.deepEqual(shown(), open);
+    unmount();
+  }
+});
+
 test("Recent: a suspended project stays in Others until it is used again", async () => {
   const { document } = parseHTML(`<html><head></head><body>
 <div data-testid="sidebar-project-workspace-list-scroll">

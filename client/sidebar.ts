@@ -60,6 +60,8 @@ const NO_PROJECT = '[data-testid="sidebar-no-project-group"]';
 const NO_PROJECT_HEADER = '[data-testid="sidebar-no-project-group-header"]';
 /** What tints the open "No project" group, which has no icon. */
 const NEUTRAL = "rgb(128, 128, 128)";
+/** The column of projects. */
+const PROJECT_COLUMN = '[data-testid="sidebar-project-list"]';
 const LIST_END = '[data-testid="sidebar-toast-clearance"]';
 
 const CSS = `
@@ -188,6 +190,19 @@ function workspaceAt(path: string) {
   } catch {
     return null;
   }
+}
+
+/**
+ * What holds a project in the column, and so is what can be ordered there. Paseo wraps each
+ * project to drag it, in more or fewer layers by version.
+ */
+function blockOf(row: Element): HTMLElement {
+  const group = row.closest('[role="group"]') ?? row;
+  const column = group.closest(PROJECT_COLUMN);
+  let block = group;
+  if (column) while (block.parentElement !== column) block = block.parentElement!;
+  else if (group.parentElement!.children.length === 1) block = group.parentElement!;
+  return block as HTMLElement;
 }
 
 const keyOf = (element: Element, prefix: string) =>
@@ -447,10 +462,7 @@ export function mountSidebar(doc: Document, store: Store, options: SidebarOption
     for (const row of doc.querySelectorAll(`[data-testid^="${PROJECT_ROW}"]`)) {
       const key = keyOf(row, PROJECT_ROW);
       keys.push(key);
-      const group = row.closest('[role="group"]') ?? row;
-      // Paseo wraps each block, to drag it: the wrapper is what sits in the column.
-      const wrapper = group.parentElement!;
-      const block = (wrapper.children.length === 1 ? wrapper : group) as HTMLElement;
+      const block = blockOf(row);
       column = block.parentElement;
       const own = groupOf(key, block);
       order(block, placeIn(own));
